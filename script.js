@@ -110,7 +110,7 @@ const DEFAULT_SETTINGS = {
     {
       pill: "AUDIO, WEARABLES & MORE",
       title: "HAR GHAR KI ZAROORAT!",
-      subtitle: "Headphones, smart watches aur roz-marra ke useful products — honest prices aur fast dispatch.",
+      subtitle: "Headphones, smart watches aur roz-marra ke useful products | honest prices aur fast dispatch.",
       button: "SHOP DEALS",
       image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
       visible: true
@@ -173,10 +173,23 @@ const DEFAULT_SETTINGS = {
   whatsapp_number: "",
   delivery_fee_flat: null, /* [FLAT-FEE] null = unset (per-product-once fallback); number, 0 = FREE, = flat fee per order */
   free_delivery_min: null, /* [FREE-DELIVERY] null = no threshold; number = subtotal >= this => delivery FREE */
-  /* --- V3.6 Playful Pop layout: Instagram reels + blog (Content tab se) --- */ instaHandle: "", instaReels: [], blogPosts: [], showReels: true, showBlog: true, /* --- V3.9 Fashion options + editable section/PDP text --- */ showSizes: true, showColors: true, showDisclaimer: true, sectionText: {}, pdpText: { details: "", related: "", delivery: "" }, /* --- V3.10 Luxury theme content (Festive tiles, Collection tabs, Editorial banner) --- */ luxuryTiles: [], luxuryTabs: [], luxuryBanner: { img: "", eyebrow: "", title: "", button: "", cat: "" }, /* --- V3.11 Luxury: Ready To Wear tabs + Editorial slider --- */ luxuryRtwTabs: [], luxuryBanners: [], collectionPages: [], /* --- V5 Phase 4: custom pages (har theme, menu + SEO) --- */ customPages: [], /* --- V5 Phase 5: Meta (Pixel + CAPI) + custom code (har theme) --- */ meta: { pixelId: "", capiEnabled: false, testEventCode: "", hasCapiToken: false, capiTokenLast4: "" }, customCode: { head: "", body: "" }, /* --- V2 keys (Part A admin contract) --- */
+   /* [MEGA-SALE] Sale end date (2026-12-10): ISO date string ya null; null = rolling (har raat 23:59:59 reset). */
+   mega_sale_end: null,
+   /* [LIVE-COUNTER] Live counter panel (2026-12-08): sold/viewing/stock display controls. */
+   live_show: true,
+   live_sold_min: 8,
+   live_sold_max: 45,
+   live_view_min: 3,
+   live_view_max: 25,
+   live_step: 2,
+   live_interval_sec: 5,
+   live_stock_show: true,
+   live_stock_limit: 5,
+  /* --- V3.6 Playful Pop layout: Instagram reels + blog (Content tab se) --- */ instaHandle: "", instaReels: [], blogPosts: [], showReels: true, showBlog: true, /* --- V3.9 Fashion options + editable section/PDP text --- */ showSizes: true, showColors: true, showDisclaimer: true, sectionText: {}, pdpText: { details: "", related: "", delivery: "" }, /* --- V3.10 Luxury theme content (Festive tiles, Collection tabs, Editorial banner) --- */ luxuryTiles: [], luxuryTabs: [], luxuryBanner: { img: "", eyebrow: "", title: "", button: "", cat: "" }, /* --- V3.11 Luxury: Ready To Wear tabs + Editorial slider --- */ luxuryRtwTabs: [], luxuryBanners: [], collectionPages: [], /* --- V5 Phase 4: custom pages (har theme, menu + SEO) --- */ customPages: [], /* --- V5 Phase 5: Meta (Pixel + CAPI) + custom code (har theme) --- */ meta: { pixelId: "", capiEnabled: false, testEventCode: "", hasCapiToken: false, capiTokenLast4: "" }, customCode: { head: "", body: "" }, webtools: { ga4Id: "", tiktokPixelId: "", gtmId: "", clarityId: "", gscVerification: "" }, waMessages: { orderConfirm: "", greeting: "", confirmEnabled: true }, reviewsEnabled: true, /* [REVIEWS-TOGGLE] default on */ /* --- V2 keys (Part A admin contract) --- */
   font_family: { name: "", stack: "", google: "" },
   theme_color: "",
   logo_url: "",
+  favicon_url: "",
   socials: { facebook: "", instagram: "", tiktok: "", youtube: "", x: "", whatsapp: "" },
   menu_links: [],
   footer_links: [],
@@ -208,7 +221,7 @@ let SETTINGS = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 const PLATFORM_HOSTS = ["localhost", "127.0.0.1", "imalirazamansha.github.io"];
 let STORE = null;
 let STORE_ID = null;
-let STORE_SLUG = "test-store-a";
+let STORE_SLUG = "shopnest";
 
 let PRODUCTS = [];
 let CATEGORIES = []; /* categories table ki rows (name/image/visible/sort); fail ho to [] = products se derive */
@@ -226,14 +239,22 @@ let pdpId = null;
 let pdpQty = 1;
 let heroIndex = 0;
 let heroTimer = null;
+let liveTimer = null;
+let liveSold = 0;
+/* [PDP-REDESIGN] (2026-12-08): PDP gallery + Mega Sale countdown state. */
+let pdpGalTimer = null, pdpGalIdx = 0, pdpGalImgs = [];
+let pdpMegaTimer = null, pdpMegaEnd = null, pdpMegaFixed = false;
+let liveVisiting = 0;
 
 function stars(r){
   const f = Math.max(0, Math.min(5, Math.round(Number(r) || 0)));
   return "★".repeat(f) + "☆".repeat(5 - f);
 }
 function findP(id){ return PRODUCTS.find(x => x.id === +id); }
-function ratingOf(p){ return Number(p && p.rating) || 0; }
-function reviewsOf(p){ return Number(p && p.reviews) || 0; }
+/* [REVIEWS] Asal approved reviews hon to stars/count unhi se, warna admin
+   ka likha rating/reviews backup (koi achanak tabdeeli nahi). */
+function ratingOf(p){ if (p && Number(p._realReviews) > 0) return Number(p._realRating) || 0; return Number(p && p.rating) || 0; }
+function reviewsOf(p){ if (p && Number(p._realReviews) > 0) return Number(p._realReviews) || 0; return Number(p && p.reviews) || 0; }
 function discountOf(p){
   return p && Number(p.old) > Number(p.price) ? Math.round((1 - Number(p.price) / Number(p.old)) * 100) : 0;
 }
@@ -260,6 +281,32 @@ function flatDeliveryFee(){ const f = SETTINGS && SETTINGS.delivery_fee_flat; re
 /* [FREE-DELIVERY] Free-delivery threshold (SETTINGS.free_delivery_min):
    set (number) => subtotal >= threshold => delivery FREE (0), overriding flat fee. */
 function freeDeliveryMin(){ const f = SETTINGS && SETTINGS.free_delivery_min; return (typeof f === "number" && isFinite(f) && f >= 0) ? Math.floor(f) : null; }
+/* [LIVE-COUNTER] Live counter config (SETTINGS.live_*): defaults + clamps; max<min => max=min. */
+function liveCfg(){
+     var s = (typeof SETTINGS !== "undefined" && SETTINGS) || {};
+   function num(v, def, lo, hi){ var n = (typeof v === "number" && isFinite(v)) ? Math.floor(v) : def; return Math.max(lo, Math.min(hi, n)); }
+   function bool(v, def){ return (typeof v === "boolean") ? v : def; }
+   var sMin = num(s.live_sold_min, 8, 0, 10000);
+   var sMax = num(s.live_sold_max, 45, 0, 10000); if (sMax < sMin) sMax = sMin;
+   var vMin = num(s.live_view_min, 3, 0, 1000);
+   var vMax = num(s.live_view_max, 25, 0, 1000); if (vMax < vMin) vMax = vMin;
+   return {
+        show: bool(s.live_show, true),
+        soldMin: sMin, soldMax: sMax,
+        viewMin: vMin, viewMax: vMax,
+        step: num(s.live_step, 2, 1, 5),
+        intervalSec: num(s.live_interval_sec, 5, 2, 60),
+        stockShow: bool(s.live_stock_show, true),
+        stockLimit: num(s.live_stock_limit, 5, 1, 100)
+   };
+}
+/* Deterministic per-product number in [min,max] — same product always gets the same value. */
+function liveSeeded(id, min, max, salt){
+     if (max <= min) return min;
+     var n = Math.abs(Math.floor(Number(id) || 0)) + (salt || 0);
+     var h = (n * 2654435761) % 4294967296;
+     return min + (h % (max - min + 1));
+}
 function feeOf(p){ return Math.max(0, Number(p && p.delivery_fee) || 0); }
 function deliveryTotal(entries){
   if (!entries.length) return 0;
@@ -393,9 +440,9 @@ function mergeSettings(raw){
      Purana fixed 2-slide shape bhi isi branch se theek render ho jata hai. */
   if (Array.isArray(raw.hero) && raw.hero.length){
     out.hero = raw.hero.slice(0, 4).map(s => {
-      const d = { pill: "", title: "", subtitle: "", button: "", image: "", visible: true };
+      const d = { pill: "", title: "", subtitle: "", button: "", image: "", mobile_image: "", visible: true };
       if (!s || typeof s !== "object") return d;
-      ["pill", "title", "subtitle", "button", "image"].forEach(k => { if (typeof s[k] === "string") d[k] = s[k]; });
+      ["pill", "title", "subtitle", "button", "image", "mobile_image", "image_mobile"].forEach(k => { if (typeof s[k] === "string") d[k] = s[k]; });
       d.visible = s.visible !== false;
       return d;
     });
@@ -413,12 +460,27 @@ function mergeSettings(raw){
     return { product: cleanStr(x.product), name: cleanStr(x.name), city: cleanStr(x.city), rating: Number.isFinite(r) ? Math.min(5, Math.max(1, r)) : 5, text: cleanStr(x.text) };
   });
   if (Array.isArray(raw.budgetTiles)) out.budgetTiles = raw.budgetTiles.filter(x => x && typeof x === "object").map(x => ({ label: cleanStr(x.label), amount: cleanStr(x.amount), note: cleanStr(x.note), budget: cleanStr(x.budget) }));
-  if (Array.isArray(raw.trustItems)) out.trustItems = raw.trustItems.filter(x => x && typeof x === "object").map(x => ({ title: cleanStr(x.title), sub: cleanStr(x.sub) })); /* V3.6: Instagram reels + blog — key maujood ho to wahi (khaali = delete). */ if (typeof raw.instaHandle === "string") out.instaHandle = raw.instaHandle.trim(); if (Array.isArray(raw.instaReels)) out.instaReels = raw.instaReels.filter(x => x && typeof x === "object").map(x => ({ user: cleanStr(x.user), avatar: cleanStr(x.avatar), video: cleanStr(x.video), poster: cleanStr(x.poster), title: cleanStr(x.title) })); if (Array.isArray(raw.blogPosts)) out.blogPosts = raw.blogPosts.filter(x => x && typeof x === "object").map(x => ({ title: cleanStr(x.title), excerpt: cleanStr(x.excerpt), img: cleanStr(x.img), link: cleanStr(x.link) })); if (typeof raw.showReels === "boolean") out.showReels = raw.showReels; if (typeof raw.showBlog === "boolean") out.showBlog = raw.showBlog; /* V3.9: fashion toggles + section/PDP text. */ if (typeof raw.showSizes === "boolean") out.showSizes = raw.showSizes; if (typeof raw.showColors === "boolean") out.showColors = raw.showColors; if (raw.sectionText && typeof raw.sectionText === "object"){ Object.keys(raw.sectionText).forEach(k => { const v = raw.sectionText[k]; if (v && typeof v === "object") out.sectionText[k] = { eyebrow: String(v.eyebrow || ""), title: String(v.title || "") }; }); } if (raw.pdpText && typeof raw.pdpText === "object"){ ["details", "related", "delivery"].forEach(k => { if (typeof raw.pdpText[k] === "string") out.pdpText[k] = raw.pdpText[k]; }); } const luxStr = v => String(v || ""); if (Array.isArray(raw.luxuryTiles)) out.luxuryTiles = raw.luxuryTiles.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat), img: luxStr(x.img) })).filter(x => x.label || x.cat || x.img).slice(0, 4); if (Array.isArray(raw.luxuryTabs)) out.luxuryTabs = raw.luxuryTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (raw.luxuryBanner && typeof raw.luxuryBanner === "object"){ ["img", "eyebrow", "title", "button", "cat"].forEach(k => { if (typeof raw.luxuryBanner[k] === "string") out.luxuryBanner[k] = raw.luxuryBanner[k]; }); } if (Array.isArray(raw.luxuryRtwTabs)) out.luxuryRtwTabs = raw.luxuryRtwTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (Array.isArray(raw.luxuryBanners)) out.luxuryBanners = raw.luxuryBanners.filter(x => x && typeof x === "object").map(x => ({ img: luxStr(x.img), eyebrow: luxStr(x.eyebrow), title: luxStr(x.title), button: luxStr(x.button), cat: luxStr(x.cat) })).filter(x => x.img).slice(0, 4); if (Array.isArray(raw.collectionPages)) out.collectionPages = raw.collectionPages.filter(x => x && typeof x === "object").map(x => ({ cat: luxStr(x.cat), title: luxStr(x.title), subtitle: luxStr(x.subtitle), img: luxStr(x.img) })).filter(x => x.cat).slice(0, 12); if (Array.isArray(raw.customPages)) out.customPages = raw.customPages.filter(x => x && typeof x === "object").map(x => ({ slug: String(x.slug || "").trim().toLowerCase(), title: luxStr(x.title), body: String(x.body || "").slice(0, 20000), seoTitle: luxStr(x.seoTitle), showInHeader: x.showInHeader === true, showInFooter: x.showInFooter === true })).filter(x => x.slug).slice(0, 20); /* V5 Phase 5: Meta + custom code — whitelist rebuild; capiToken yahan KABHI nahi aata (wo store_meta_secrets mein hai, Part B). */ if (raw.meta && typeof raw.meta === "object"){ out.meta = { pixelId: String(raw.meta.pixelId || "").replace(/[^0-9]/g, "").slice(0, 20), capiEnabled: raw.meta.capiEnabled === true, testEventCode: String(raw.meta.testEventCode || "").slice(0, 64), hasCapiToken: raw.meta.hasCapiToken === true, capiTokenLast4: String(raw.meta.capiTokenLast4 || "").slice(-4) }; } if (raw.customCode && typeof raw.customCode === "object"){ out.customCode = { head: String(raw.customCode.head || "").slice(0, 50000), body: String(raw.customCode.body || "").slice(0, 50000) }; }
+  if (Array.isArray(raw.trustItems)) out.trustItems = raw.trustItems.filter(x => x && typeof x === "object").map(x => ({ title: cleanStr(x.title), sub: cleanStr(x.sub) })); /* V3.6: Instagram reels + blog — key maujood ho to wahi (khaali = delete). */ if (typeof raw.instaHandle === "string") out.instaHandle = raw.instaHandle.trim(); if (Array.isArray(raw.instaReels)) out.instaReels = raw.instaReels.filter(x => x && typeof x === "object").map(x => ({ user: cleanStr(x.user), avatar: cleanStr(x.avatar), video: cleanStr(x.video), poster: cleanStr(x.poster), title: cleanStr(x.title) })); if (Array.isArray(raw.blogPosts)) out.blogPosts = raw.blogPosts.filter(x => x && typeof x === "object").map(x => ({ title: cleanStr(x.title), excerpt: cleanStr(x.excerpt), img: cleanStr(x.img), link: cleanStr(x.link), slug: cleanStr(x.slug), body: cleanStr(x.body), date: cleanStr(x.date), seoTitle: cleanStr(x.seoTitle), imgAlt: cleanStr(x.imgAlt), authorName: cleanStr(x.authorName), authorRole: cleanStr(x.authorRole), authorImg: cleanStr(x.authorImg) })); if (typeof raw.showReels === "boolean") out.showReels = raw.showReels; if (typeof raw.showBlog === "boolean") out.showBlog = raw.showBlog; /* V3.9: fashion toggles + section/PDP text. */ if (typeof raw.showSizes === "boolean") out.showSizes = raw.showSizes; if (typeof raw.showColors === "boolean") out.showColors = raw.showColors; if (raw.sectionText && typeof raw.sectionText === "object"){ Object.keys(raw.sectionText).forEach(k => { const v = raw.sectionText[k]; if (v && typeof v === "object") out.sectionText[k] = { eyebrow: String(v.eyebrow || ""), title: String(v.title || "") }; }); } if (raw.pdpText && typeof raw.pdpText === "object"){ ["details", "related", "delivery"].forEach(k => { if (typeof raw.pdpText[k] === "string") out.pdpText[k] = raw.pdpText[k]; }); } const luxStr = v => String(v || ""); if (Array.isArray(raw.luxuryTiles)) out.luxuryTiles = raw.luxuryTiles.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat), img: luxStr(x.img) })).filter(x => x.label || x.cat || x.img).slice(0, 4); if (Array.isArray(raw.luxuryTabs)) out.luxuryTabs = raw.luxuryTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (raw.luxuryBanner && typeof raw.luxuryBanner === "object"){ ["img", "eyebrow", "title", "button", "cat"].forEach(k => { if (typeof raw.luxuryBanner[k] === "string") out.luxuryBanner[k] = raw.luxuryBanner[k]; }); } if (Array.isArray(raw.luxuryRtwTabs)) out.luxuryRtwTabs = raw.luxuryRtwTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxStr(x.label), cat: luxStr(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (Array.isArray(raw.luxuryBanners)) out.luxuryBanners = raw.luxuryBanners.filter(x => x && typeof x === "object").map(x => ({ img: luxStr(x.img), eyebrow: luxStr(x.eyebrow), title: luxStr(x.title), button: luxStr(x.button), cat: luxStr(x.cat) })).filter(x => x.img).slice(0, 4); if (Array.isArray(raw.collectionPages)) out.collectionPages = raw.collectionPages.filter(x => x && typeof x === "object").map(x => ({ cat: luxStr(x.cat), title: luxStr(x.title), subtitle: luxStr(x.subtitle), img: luxStr(x.img) })).filter(x => x.cat).slice(0, 12); if (Array.isArray(raw.customPages)) out.customPages = raw.customPages.filter(x => x && typeof x === "object").map(x => ({ slug: String(x.slug || "").trim().toLowerCase(), title: luxStr(x.title), body: String(x.body || "").slice(0, 20000), seoTitle: luxStr(x.seoTitle), showInHeader: x.showInHeader === true, showInFooter: x.showInFooter === true })).filter(x => x.slug).slice(0, 20); /* V5 Phase 5: Meta + custom code — whitelist rebuild; capiToken yahan KABHI nahi aata (wo store_meta_secrets mein hai, Part B). */ if (raw.meta && typeof raw.meta === "object"){ out.meta = { pixelId: String(raw.meta.pixelId || "").replace(/[^0-9]/g, "").slice(0, 20), capiEnabled: raw.meta.capiEnabled === true, testEventCode: String(raw.meta.testEventCode || "").slice(0, 64), hasCapiToken: raw.meta.hasCapiToken === true, capiTokenLast4: String(raw.meta.capiTokenLast4 || "").slice(-4) }; } if (raw.customCode && typeof raw.customCode === "object"){ out.customCode = { head: String(raw.customCode.head || "").slice(0, 50000), body: String(raw.customCode.body || "").slice(0, 50000) }; }
+  if (raw.webtools && typeof raw.webtools === "object"){ out.webtools = wtSanitize(raw.webtools); } /* [WEB-TOOLS] */
+  if (raw.waMessages && typeof raw.waMessages === "object"){ out.waMessages = waMsgSanitize(raw.waMessages); } /* [WA-MESSAGE] */
+  if (raw.reviewsEnabled === false) out.reviewsEnabled = false; /* [REVIEWS-TOGGLE] sirf asal false band, missing/ghalat = on */
   if (typeof raw.whatsapp_number === "string") out.whatsapp_number = raw.whatsapp_number.trim();
   /* [FLAT-FEE] Store-level flat delivery fee: plain non-negative integer, else unset. */
   if (typeof raw.delivery_fee_flat === "number" && isFinite(raw.delivery_fee_flat)) out.delivery_fee_flat = Math.max(0, Math.floor(raw.delivery_fee_flat));
   /* [FREE-DELIVERY] Free-delivery threshold: plain non-negative integer, else unset. */
   if (typeof raw.free_delivery_min === "number" && isFinite(raw.free_delivery_min)) out.free_delivery_min = Math.max(0, Math.floor(raw.free_delivery_min));
+   /* [MEGA-SALE] Sale end date: sirf valid ISO date string qabool; khaali/ghalat = null (rolling). */
+   if (typeof raw.mega_sale_end === "string" && raw.mega_sale_end.trim()){ const _md = new Date(raw.mega_sale_end.trim()); if (isFinite(_md.getTime())) out.mega_sale_end = raw.mega_sale_end.trim(); }
+   /* [LIVE-COUNTER] Live counter settings: booleans as-is; numbers clamped. */
+   if (typeof raw.live_show === "boolean") out.live_show = raw.live_show;
+   if (typeof raw.live_sold_min === "number" && isFinite(raw.live_sold_min)) out.live_sold_min = Math.max(0, Math.min(10000, Math.floor(raw.live_sold_min)));
+   if (typeof raw.live_sold_max === "number" && isFinite(raw.live_sold_max)) out.live_sold_max = Math.max(0, Math.min(10000, Math.floor(raw.live_sold_max)));
+   if (typeof raw.live_view_min === "number" && isFinite(raw.live_view_min)) out.live_view_min = Math.max(0, Math.min(1000, Math.floor(raw.live_view_min)));
+   if (typeof raw.live_view_max === "number" && isFinite(raw.live_view_max)) out.live_view_max = Math.max(0, Math.min(1000, Math.floor(raw.live_view_max)));
+   if (typeof raw.live_step === "number" && isFinite(raw.live_step)) out.live_step = Math.max(1, Math.min(5, Math.floor(raw.live_step)));
+   if (typeof raw.live_interval_sec === "number" && isFinite(raw.live_interval_sec)) out.live_interval_sec = Math.max(2, Math.min(60, Math.floor(raw.live_interval_sec)));
+   if (typeof raw.live_stock_show === "boolean") out.live_stock_show = raw.live_stock_show;
+   if (typeof raw.live_stock_limit === "number" && isFinite(raw.live_stock_limit)) out.live_stock_limit = Math.max(1, Math.min(100, Math.floor(raw.live_stock_limit)));
   /* Deep merge: sections toggles */
   if (raw.sections && typeof raw.sections === "object")
     Object.keys(out.sections).forEach(k => { if (typeof raw.sections[k] === "boolean") out.sections[k] = raw.sections[k]; });
@@ -435,6 +497,7 @@ function mergeSettings(raw){
     out.font_family = { ...STORE_FONTS[raw.font_family] };
   if (typeof raw.theme_color === "string") out.theme_color = raw.theme_color;
   if (typeof raw.logo_url === "string") out.logo_url = raw.logo_url;
+  if (typeof raw.favicon_url === "string") out.favicon_url = raw.favicon_url;
   if (raw.socials && typeof raw.socials === "object")
     Object.keys(out.socials).forEach(k => { if (typeof raw.socials[k] === "string") out.socials[k] = raw.socials[k]; });
   const cleanLinks = arr => Array.isArray(arr) ? arr.filter(l => l && typeof l === "object").map(l => ({ label: String(l.label || ""), url: String(l.url || "") })) : [];
@@ -502,7 +565,7 @@ function mergeSettings(raw){
   return out;
 }
 let __customPageOpened = false; /* V5 Phase 4: ?page= sirf aik dafa khulta hai. */
-async function loadSettings(){
+async function loadSettings(){ /* PageSpeed Phase 2: hero data page ke saath (middleware inline) — RPC wait kiye baghair hero render. */ try{ if(Array.isArray(window.__SN_HERO__)&&window.__SN_HERO__.length){ SETTINGS.hero=window.__SN_HERO__; HERO_SLIDES=window.__SN_HERO__.filter(s=>s&&(s.image||s.title)); if(HERO_SLIDES.length) renderHero(); } }catch(e){}
   try {
     /* Module 4: fail-closed — store ID ke baghair settings query na karein;
        defaults use hon (kisi aur store ki settings nahi). */
@@ -526,15 +589,136 @@ async function loadSettings(){
   applySettings();
   /* V5 Phase 4: shareable page link (?page=<slug>) — settings load ke baad, sirf aik dafa. */
   if (!__customPageOpened){ __customPageOpened = true; try { var pg = new URLSearchParams(location.search).get("page"); if (pg) openCustomPage(pg); } catch (e){} }
+  /* [POLICY-PAGES-STEP6] Direct load / refresh policy URL par (?page= ke baad, sirf aik dafa) — settings load ke baad taa ke admin ka policy text mil jaye. */
+  if (!__policyPageOpened){ __policyPageOpened = true; try { var polKey2 = policySlugPath(); if (polKey2){ policySetupLoadStack(polKey2); openPolicyPage(polKey2, false); } } catch (e){} }
+  /* [BLOG] Direct load /blog ya /blog/<slug> par wahi page kholein. */
+  try { var bp = blogPath(); if (bp){ history.replaceState({ pdpHome: true, view: "home", scroll: 0 }, "", pdpHomeUrl()); if (bp.list) openBlog(true); else if (!openBlogPost(bp.slug, true)) openBlog(true); } } catch (e){}
   initMetaTracking(); /* V5 Phase 5: Pixel + custom code init (settings load ke baad, ?page= ke baad — taa ke pehli view sahi ho). */
+}
+function applyFavicon(){
+  /* FAVICON (2026-12-11): admin ka favicon_url ho to browser tab icon lagayein;
+     khaali ho to sirf apna banaya hua link hatayein (id shopnestFavicon se pehchante hain).
+     document.title ko bilkul nahi chheerte. */
+  const u = safeUrl((SETTINGS.favicon_url || "").trim());
+  let link = document.getElementById("shopnestFavicon");
+  if (u){
+    if (!link){ link = document.createElement("link"); link.id = "shopnestFavicon"; link.rel = "icon"; link.type = "image/png"; document.head.appendChild(link); }
+    link.href = u;
+  } else if (link){ link.remove(); }
+}
+/* [PRODUCT-SEO] (2026-12-12): har product ka apna Google title/description.
+   Admin product form mein SEO Title/Description khaali ho to auto:
+   title = product naam + store naam, description = product description ke
+   pehle alfaaz. PDP par meta description, og:/twitter: tags, robots
+   (noindex toggle) aur Product JSON-LD schema lagta hai; PDP se nikalte hi
+   showPage clearProductSeo() se sab hata deta hai. Note: ye client-side hai
+   — Google JS render karke parh leta hai, lekin WhatsApp/Facebook preview
+   crawler JS nahi chalata, share preview ke liye server-side meta alag
+   feature hoga. */
+function seoCleanText(v){
+  var s = String(v == null ? "" : v).replace(/<[^>]*>/g, " ");
+  s = s.split("&nbsp;").join(" ").split("&amp;").join("&").split("&quot;").join('"').split("&#39;").join("'");
+  s = s.split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(9)).join(" ");
+  while (s.indexOf("  ") !== -1) s = s.split("  ").join(" ");
+  return s.trim();
+}
+function seoTruncate(s, max){
+  s = String(s || "");
+  if (s.length <= max) return s;
+  var cut = s.slice(0, max - 1);
+  var sp = cut.lastIndexOf(" ");
+  if (sp > max * 0.6) cut = cut.slice(0, sp);
+  return cut.trim() + "…";
+}
+function productSeoTitle(p){
+  var custom = seoCleanText(p && p.seo_title);
+  if (custom) return seoTruncate(custom, 70);
+  var name = seoCleanText(p && p.name) || "Product";
+  var store = (SETTINGS && SETTINGS.store_name) || DEFAULT_SETTINGS.store_name;
+  return name + " | " + store;
+}
+function productSeoDesc(p){
+  var custom = seoCleanText(p && p.seo_description);
+  if (custom) return seoTruncate(custom, 200);
+  var fromDesc = seoCleanText(p && p.desc);
+  if (fromDesc) return seoTruncate(fromDesc, 155);
+  var name = seoCleanText(p && p.name) || "Product";
+  var store = (SETTINGS && SETTINGS.store_name) || DEFAULT_SETTINGS.store_name;
+  return name + " | " + store + " par Cash on Delivery ke saath order karein.";
+}
+function seoSetMeta(attr, key, content){
+  var el = document.querySelector('meta[' + attr + '="' + key + '"]');
+  if (!el){ el = document.createElement("meta"); el.setAttribute(attr, key); document.head.appendChild(el); }
+  el.setAttribute("data-product-seo", "1");
+  el.setAttribute("content", content);
+}
+function clearProductSeo(){
+  document.querySelectorAll("[data-product-seo]").forEach(function(el){ el.remove(); });
+  var ld = document.getElementById("productJsonLd");
+  if (ld) ld.remove();
+}
+function applyProductSeo(p){
+  if (!p) return;
+  var title = productSeoTitle(p);
+  var desc = productSeoDesc(p);
+  document.title = title;
+  var metaDesc = document.querySelector('meta[name="description"]');
+  if (!metaDesc){ metaDesc = document.createElement("meta"); metaDesc.name = "description"; document.head.appendChild(metaDesc); }
+  metaDesc.content = desc;
+  var img = "";
+  try { img = new URL(imgSrc(p.img || ""), window.location.href).href; } catch (e) { img = imgSrc(p.img || ""); }
+  var url = window.location.origin + "/" + productSlug(p);
+  seoSetMeta("property", "og:type", "product");
+  seoSetMeta("property", "og:title", title);
+  seoSetMeta("property", "og:description", desc);
+  seoSetMeta("property", "og:image", img);
+  seoSetMeta("property", "og:url", url);
+  seoSetMeta("name", "twitter:card", "summary_large_image");
+  seoSetMeta("name", "twitter:title", title);
+  seoSetMeta("name", "twitter:description", desc);
+  seoSetMeta("name", "twitter:image", img);
+  if (p.seo_noindex) seoSetMeta("name", "robots", "noindex, nofollow");
+  var store = (SETTINGS && SETTINGS.store_name) || DEFAULT_SETTINGS.store_name;
+  var schema = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": seoCleanText(p.name),
+    "image": img ? [img] : [],
+    "description": desc,
+    "category": seoCleanText(p.cat),
+    "brand": { "@type": "Brand", "name": store },
+    "offers": {
+      "@type": "Offer",
+      "url": url,
+      "priceCurrency": "PKR",
+      "price": Number(p.price) || 0,
+      "availability": p.stock === "out" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock"
+    }
+  };
+  var rating = ratingOf(p), reviews = reviewsOf(p);
+  if (rating > 0 && reviews > 0){
+    schema.aggregateRating = { "@type": "AggregateRating", "ratingValue": rating, "reviewCount": reviews };
+  }
+  var ld = document.getElementById("productJsonLd");
+  if (!ld){ ld = document.createElement("script"); ld.id = "productJsonLd"; ld.type = "application/ld+json"; document.head.appendChild(ld); }
+  ld.textContent = JSON.stringify(schema).split("<").join(String.fromCharCode(92) + "u003c");
+}
+/* [TITLE-RESET-STEP7] (2026-12-12): homepage ka tab title + meta
+   description aik jagah se — policy/custom/category page se back aane
+   par purana page title tab mein atka na rahe. */
+function resetStoreTitle(){
+  var name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
+  document.title = (SETTINGS.seo_title && SETTINGS.seo_title.trim()) ? SETTINGS.seo_title.trim() : name + " | Pakistan Ka Smart Store";
+  var metaDesc = document.querySelector('meta[name="description"]');
+  if (!metaDesc){ metaDesc = document.createElement("meta"); metaDesc.name = "description"; document.head.appendChild(metaDesc); }
+  metaDesc.content = (SETTINGS.seo_description && SETTINGS.seo_description.trim()) ? SETTINGS.seo_description.trim() : (name + " | Pakistan ka smart online store. Cash on Delivery, fast delivery 3–5 days.");
 }
 function applySettings(){
   const name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
-  /* V3 Part B SEO: admin ka seo_title ho to wohi title; warna default. */
-  document.title = (SETTINGS.seo_title && SETTINGS.seo_title.trim()) ? SETTINGS.seo_title.trim() : name + " — Pakistan Ka Smart Store";
-  let metaDesc = document.querySelector('meta[name="description"]');
-  if (!metaDesc){ metaDesc = document.createElement("meta"); metaDesc.name = "description"; document.head.appendChild(metaDesc); }
-  metaDesc.content = (SETTINGS.seo_description && SETTINGS.seo_description.trim()) ? SETTINGS.seo_description.trim() : (name + " — Pakistan ka smart online store. Cash on Delivery, fast delivery 3–5 days.");
+  /* [TITLE-RESET-STEP7] settings baad mein load hon aur koi page (category/product/custom/policy) pehle se khula ho to us ka tab title/meta na bigaadein — store title sirf homepage par lage. */
+  var __nonHomePage = ["productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage"].some(function(id){ var el = document.getElementById(id); return el && !el.hidden; });
+  if (!__nonHomePage) resetStoreTitle();
+  applyFavicon();
   $("#logoName").textContent = name;
   $("#footerLogoName").textContent = name;
   $("#copyStoreName").textContent = name;
@@ -543,9 +727,10 @@ function applySettings(){
   const logoUrl = (SETTINGS.logo_url || (SETTINGS.profile && SETTINGS.profile.logo_url) || "").trim();
   const logoImg = $("#logoImg");
   if (logoImg){
-    if (logoUrl){ logoImg.src = safeUrl(logoUrl); logoImg.alt = name; logoImg.hidden = false; $("#logoHome").classList.add("has-logo"); }
-    else { logoImg.hidden = true; logoImg.removeAttribute("src"); $("#logoHome").classList.remove("has-logo"); }
+    if (logoUrl){ logoImg.src = safeUrl(logoUrl); logoImg.alt = name; logoImg.hidden = false; $("#logoHome").classList.add("has-logo"); $("#logoName").hidden = true; }
+    else { logoImg.hidden = true; logoImg.removeAttribute("src"); $("#logoHome").classList.remove("has-logo"); $("#logoName").hidden = false; }
   }
+     /* LOADER-OPT5 (2026-12-10): loader mein store logo NAHI — Option 5 mein preview wala bag icon use hota hai (index.html mein inline SVG), is liye loaderLogo block hata diya. */
   const footLogoImg = $("#footerLogoImg");
   if (footLogoImg){
     if (logoUrl){ footLogoImg.src = safeUrl(logoUrl); footLogoImg.alt = name; footLogoImg.hidden = false; }
@@ -564,7 +749,7 @@ function applySettings(){
   const group = `<div class="marquee-group">${messages.map(m => `<span>${m}</span>`).join("")}</div>`;
   $("#announceTrack").innerHTML = group + group;
   /* Sirf visible slides render hoti hain; koi slide na ho to hero section hide. */
-  HERO_SLIDES = SETTINGS.hero.filter(s => s.visible !== false); renderHero();
+  HERO_SLIDES = SETTINGS.hero.filter(s => s.visible !== false && (String(s.image || "").trim() || String(s.mobile_image || s.image_mobile || "").trim() || heroSlideHasText(s))); renderHero();
   
   $("#promoGrid").innerHTML = SETTINGS.promo.map((p, i) => `
     <article class="promo-card reveal"><small>${esc(p.kicker)}</small><h3>${esc(p.heading)}</h3><p>${esc(p.text)}</p><button class="btn white" type="button" data-promo-cat="${esc(p.category)}">SHOP NOW</button></article>`).join("");
@@ -579,7 +764,7 @@ function applySettings(){
   const wa = $("#waFloat");
   /* V3.12: WhatsApp float dikhe jab bhi koi WhatsApp/phone number ho — whatsapp_number, warna profile.phone, warna store phone. */
   const digits = String(SETTINGS.whatsapp_number || (SETTINGS.profile && SETTINGS.profile.phone) || (STORE && STORE.phone) || "").replace(/\D/g, "");
-  if (digits){ wa.href = "https://wa.me/" + digits; wa.hidden = false; } else { wa.hidden = true; wa.removeAttribute("href"); }
+  if (digits){ var _greet = waRenderTemplate((SETTINGS.waMessages || {}).greeting, { store: SETTINGS.store_name || "" }); wa.href = "https://wa.me/" + digits + (_greet ? "?text=" + encodeURIComponent(_greet) : ""); wa.hidden = false; } /* [WA-MESSAGE] greeting khaali = purana bina-text link */ else { wa.hidden = true; wa.removeAttribute("href"); }
   /* Homepage sections: sections_order (V2) ho to wohi order + visibility; na ho to legacy settings.sections toggles wala purana behaviour. */ applySections(); applySectionText();
   /* Footer contact lines (profile se) — jo field bhara ho sirf wohi line. */
   const fc = $("#footerContact");
@@ -634,7 +819,9 @@ function resolveActiveTheme(){
   return ACTIVE_THEME;
 }
 function applyTheme(){
-  var root = document.documentElement;
+  /* T10 (2026-12-09): settings/store abhi load nahi huye (boot baaqi) to theme ko haath na lagayen — cached theme (early script) rehne dein. General fallback sirf tab jab settings load ho kar confirm ho. */
+     if (!SETTINGS.theme && !STORE) return;
+   var root = document.documentElement;
   var t = resolveActiveTheme();
   /* Body classes: pichli theme ki classes saaf, nayi lagayen. */
   ["general", "fashion", "beauty", "electronics", "food", "playful", "luxury"].forEach(function(k){ document.body.classList.remove("theme-" + k); });
@@ -690,6 +877,17 @@ function applyTheme(){
   } else {
     ["--green", "--mint", "--green-dark", "--accent"].forEach(function(v){ root.style.removeProperty(v); });
   }
+  /* Tapkart Bug 1 fix (2026-12-08): theme cache — agli load par theme pehle se lag jaye (General flash na ho). */
+  try {
+    var _cls = [];
+    var _cl = document.body.classList;
+    for (var _i = 0; _i < _cl.length; _i++){ var _c = _cl[_i]; if (/^(theme-|hero-|cards-|cats-|layout-)/.test(_c)) _cls.push(_c); }
+    var _vars = {};
+    ["--theme-primary","--theme-accent","--theme-header","--theme-footer","--theme-price","--theme-badge","--green","--mint","--green-dark","--accent"].forEach(function(v){ var val = root.style.getPropertyValue(v); if (val) _vars[v] = val; });
+    localStorage.setItem("sn_theme_" + (STORE_SLUG || "default"), JSON.stringify({ key: t ? t.key : "general", classes: _cls, vars: _vars }));
+  } catch (e) {}
+     /* T8 (2026-12-09): theme lag gaya — page dikha dein (head wali hiding khatam). */
+     try { document.body.classList.add("theme-ready"); } catch (e) {}
 }
 function setFontLink(id, google){
   var link = document.getElementById(id);
@@ -772,6 +970,7 @@ function applyAnimations(){
   document.body.classList.toggle("no-anim", off);
   if (off) $$(".reveal").forEach(el => el.classList.add("in"));
   setupCatRail();
+  setupTrustRail();
 }
 
 /* ---------- V2: Socials (footer icon buttons) ---------- */
@@ -812,13 +1011,13 @@ function renderNav(){
   if (!nav) return;
   const links = (SETTINGS.menu_links || []).filter(l => l && (l.label || l.url));
   if (links.length){
-    nav.innerHTML = links.map(navLinkHTML).join("") + customPageNavHTML("header");
+    nav.innerHTML = links.map(navLinkHTML).join("") + customPageNavHTML("header") + blogNavHTML();
     bindAnchors(nav);
-    bindCustomPageNav(nav);
+    bindCustomPageNav(nav); bindBlogNav(nav);
     return;
   }
   const cats = ["All", ...CAT_LIST];
-  nav.innerHTML = cats.map(c => `<button type="button" class="${c === activeCat ? "active" : ""}" data-nav-cat="${esc(c)}">${esc(c)}</button>`).join("") + customPageNavHTML("header");
+  nav.innerHTML = cats.map(c => `<button type="button" class="${c === activeCat ? "active" : ""}" data-nav-cat="${esc(c)}">${esc(c)}</button>`).join("") + customPageNavHTML("header") + blogNavHTML(); bindBlogNav(nav);
   nav.querySelectorAll("[data-nav-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.navCat, maxPrice: null }));
   bindCustomPageNav(nav);
 }
@@ -828,29 +1027,44 @@ function renderFooterLinks(){
   if (!box) return;
   const links = (SETTINGS.footer_links || []).filter(l => l && (l.label || l.url));
   if (links.length){
-    if (title) title.textContent = "Quick Links";
-    box.innerHTML = links.map(navLinkHTML).join("") + customPageNavHTML("footer");
+    const helpLbl = document.getElementById("footerHelpLabel"); if (helpLbl) helpLbl.textContent = "Quick Links";
+    box.innerHTML = links.map(navLinkHTML).join("") + customPageNavHTML("footer") + blogNavHTML();
     bindAnchors(box);
-    bindCustomPageNav(box);
+    bindCustomPageNav(box); bindBlogNav(box);
   } else {
-    if (title) title.textContent = "Help & Policies";
-    box.innerHTML = DEFAULT_HELP_HTML + customPageNavHTML("footer");
+    const helpLbl = document.getElementById("footerHelpLabel"); if (helpLbl) helpLbl.textContent = "Help & Policies";
+    box.innerHTML = DEFAULT_HELP_HTML + customPageNavHTML("footer") + blogNavHTML();
     bindPolicyButtons(box);
-    bindCustomPageNav(box);
+    bindCustomPageNav(box); bindBlogNav(box);
   }
   /* V5 Phase 4: Luxury footer ne accordions bana liye hon to page links wahan le jao. */
   syncLuxFooterPages();
 }
 
+/* Step 3 (2026-12-12): footer Categories + Help & Policies dropdown accordions — click khole, click band kare. Luxury ke apne accordions hain (renderLuxFooter), ye sirf standard footer columns ke liye hai. */
+(function bindFooterAccordions(){
+  document.querySelectorAll(".foot-acc-btn").forEach(function(btn){
+    btn.onclick = function(){
+      const body = document.getElementById(btn.getAttribute("aria-controls"));
+      if (!body) return;
+      const open = body.hidden;
+      body.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      const col = btn.closest(".foot-acc");
+      if (col) col.classList.toggle("open", open);
+    };
+  });
+})();
+
 /* ---------- V2: Homepage sections order + custom sections ---------- */
-const SECTION_NODE_IDS = { hero: "heroSection", trust: "trustSection", categories: "categoriesSection", best_sellers: "bestSection", featured: "featuredSection", reels: "reelsSection", blog: "blogSection", all_products: "shop", promos: "promoSection", hot: "hotSection", new_arrivals: "newSection", deals: "dealsSection", budget: "budgetSection", about: "aboutSection", how_to_order: "howSection", faq: "faqSection", testimonials: "reviewsSection", festive: "festiveSection", unstitched_tabs: "unstitchedSection", readytowear_tabs: "rtwSection", editorial: "editorialSection" }; /* V3.6: ye 3 sections sirf Playful Pop theme ka hissa hain — doosre theme par in ka content chhupa rehta hai, chahe Homepage builder mein visible hon. */ const PLAYFUL_ONLY_SECTIONS = v4OnlySections("playful", ["featured", "blog"]); /* V4 Phase 1: theme-only lists def se (same values, source badla). */ const LUXURY_ONLY_SECTIONS = v4OnlySections("luxury", ["festive", "unstitched_tabs", "readytowear_tabs", "editorial"]);
+const SECTION_NODE_IDS = { hero: "heroSection", trust: "trustSection", categories: "categoriesSection", best_sellers: "bestSection", featured: "featuredSection", reels: "reelsSection", blog: "blogSection", all_products: "shop", promos: "promoSection", hot: "hotSection", new_arrivals: "newSection", deals: "dealsSection", budget: "budgetSection", about: "aboutSection", how_to_order: "howSection", faq: "faqSection", testimonials: "reviewsSection", festive: "festiveSection", unstitched_tabs: "unstitchedSection", readytowear_tabs: "rtwSection", editorial: "editorialSection" }; /* V3.6: ye 3 sections sirf Playful Pop theme ka hissa hain — doosre theme par in ka content chhupa rehta hai, chahe Homepage builder mein visible hon. */ const PLAYFUL_ONLY_SECTIONS = v4OnlySections("playful", ["featured", "blog"]).filter(function(k){ return k !== "blog"; }); /* [BLOG] blog har theme mein */ /* V4 Phase 1: theme-only lists def se (same values, source badla). */ const LUXURY_ONLY_SECTIONS = v4OnlySections("luxury", ["festive", "unstitched_tabs", "readytowear_tabs", "editorial"]);
 const SECTION_DEFAULT_KEYS = Object.keys(SECTION_NODE_IDS);
 function buildCustomSection(def){
   const sec = document.createElement("section");
   sec.className = "section wrap custom-section reveal";
   sec.dataset.customSection = String(def.id);
   const btn = def.btn_label ? `<a class="btn primary" href="${safeUrl(def.btn_link) || "#"}">${esc(def.btn_label)}</a>` : "";
-  sec.innerHTML = `${def.img ? `<div class="custom-media"><img src="${safeUrl(def.img)}" alt="${esc(def.heading || "")}" loading="lazy"></div>` : ""}
+  sec.innerHTML = `${def.img ? `<div class="custom-media"><img src="${safeUrl(def.img)}" alt="${esc(def.heading || "")}" width="1200" height="800" loading="lazy" decoding="async"></div>` : ""}
     <div class="custom-body">${def.heading ? `<h2 class="section-title left">${esc(def.heading)}</h2>` : ""}${def.text ? `<p>${esc(def.text)}</p>` : ""}${btn}</div>`;
   if (def.img) sec.classList.add("has-img");
   return sec;
@@ -908,7 +1122,7 @@ function applySections(){
     seq.push(el);
   });
   seq.forEach(el => home.appendChild(el)); applySectionText(); } /* ---------- V3.9: editable section titles (Content tab -> settings.sectionText) ---------- Khaali ho to asal HTML heading rehta hai; sirf bhara hua eyebrow/title badalta hai. */ const SECTION_TEXT_DEFAULTS = { categories: { eyebrow: "Apni Pasand Chunein", title: "SHOP BY CATEGORY" }, best: { eyebrow: "SAB SE ZYADA ORDER HONE WALE PRODUCTS", title: "BEST SELLERS" }, all_products: { eyebrow: "Complete Collection", title: "ALL PRODUCTS" }, hot: { eyebrow: "Trending Now", title: "Hot Selling This Week" }, arrivals: { eyebrow: "JUST LAUNCHED", title: "New Arrivals" }, deals: { eyebrow: "LIMITED TIME", title: "MEGA DEALS — HAR GHAR KI ZAROORAT" }, budget: { eyebrow: "Har Budget Ke Liye", title: "SHOP BY BUDGET" }, howto: { eyebrow: "Asaan Tareeqa", title: "HOW TO ORDER" }, faq: { eyebrow: "Aksar Sawalat", title: "FAQ" }, reviews: { eyebrow: "Customer Love", title: "HAPPY CUSTOMERS" }, festive: { eyebrow: "THE FESTIVE EDIT", title: "Festive Couture Edit" }, unstitched_tabs: { eyebrow: "SHOP BY COLLECTION", title: "Unstitched" }, readytowear_tabs: { eyebrow: "SHOP BY COLLECTION", title: "Ready To Wear" } }; const SECTION_TEXT_KEY = { categories: "categories", best_sellers: "best", hot: "hot", new_arrivals: "arrivals", deals: "deals", budget: "budget", how_to_order: "howto", faq: "faq", testimonials: "reviews", festive: "festive", unstitched_tabs: "unstitched_tabs", readytowear_tabs: "readytowear_tabs", all_products: "all_products" }; function applySectionText(){ const custom = (SETTINGS && SETTINGS.sectionText && typeof SETTINGS.sectionText === "object") ? SETTINGS.sectionText : {}; Object.keys(SECTION_TEXT_KEY).forEach(sec => { const el = document.querySelector(`[data-section="${sec}"]`); if (!el) return; const d = SECTION_TEXT_DEFAULTS[SECTION_TEXT_KEY[sec]] || {}; const c = custom[SECTION_TEXT_KEY[sec]] || {}; const eyebrow = String(c.eyebrow || d.eyebrow || "").trim(), title = String(c.title || d.title || "").trim(); const eb = el.querySelector(".eyebrow"), ti = el.querySelector(".section-title"); if (eb && eyebrow) eb.textContent = eyebrow; if (ti && title) ti.textContent = title; }); }
-/* V3.6: hero render (applySettings + products load dono se chalta hai, taa ke Fun-hero ko products ka wait na karna pare — boot race fix). */ function renderHero(){ PLAYFUL_HERO = false; stopFunHero(); if (isPlayful() && funHeroItems().length){ PLAYFUL_HERO = true; clearInterval(heroTimer); const items = funHeroItems(); const head = HERO_SLIDES[0] || {}; const hTitle = (head.title || "").trim() || (SETTINGS.store_name || "ShopNest"); const hSub = (head.subtitle || "").trim() || "Quality checked products — Cash on Delivery ke saath, poore Pakistan mein."; $("#heroSection").hidden = false; $("#heroTrack").innerHTML = `<article class="fun-hero"><div class="fun-hero-bg fh-bg-0"></div><div class="fun-hero-inner"><div class="fun-hero-copy"><h1>${esc(hTitle)}</h1><p>${esc(hSub)}</p></div><div class="fh-stage">${items.map((p, i) => `<div class="fh-item ${i === 0 ? "active" : ""}"><img src="${imgSrc(p.img || "")}" alt="${esc(p.name)}" loading="lazy" width="800" height="800"><div class="fh-meta"><strong>${esc(p.name)}</strong><span>${fmt(p.price)}</span></div></div>`).join("")}</div><div class="fh-ctas"><button class="btn primary" type="button" data-hero-target="bestSection">Shop Now</button><button class="btn outline-light" type="button" data-hero-target="budgetSection">Shop by Budget</button></div></div></article>`; $("#heroDots").innerHTML = items.map((_, i) => `<button type="button" data-fh-dot="${i}" class="${i === 0 ? "active" : ""}" aria-label="Hero product ${i + 1}"></button>`).join(""); $$("[data-fh-dot]").forEach(b => b.onclick = () => showFunHero(+b.dataset.fhDot)); $$("[data-hero-target]").forEach(b => b.onclick = () => scrollToId(b.dataset.heroTarget)); $$("#heroTrack .fh-item").forEach((el, i) => el.onclick = () => openProduct(items[i].id)); funHeroIndex = 0; startFunHero(); } else if (isLuxury()) { $("#heroSection").hidden = HERO_SLIDES.length === 0; $("#heroTrack").innerHTML = HERO_SLIDES.map((s, i) => `<article class="hero-slide"><img class="hero-img" src="${imgSrc(s.image)}" alt="${esc(s.title)}" loading="lazy" width="1200" height="675"></article>`).join(""); $("#heroDots").innerHTML = HERO_SLIDES.map((_, i) => `<button type="button" data-hero-dot="${i}" class="${i === heroIndex ? "active" : ""}" aria-label="Hero slide ${i + 1}"></button>`).join(""); $$("[data-hero-dot]").forEach(b => b.onclick = () => setHero(+b.dataset.heroDot)); if (HERO_SLIDES.length){ setHero(Math.min(heroIndex, HERO_SLIDES.length - 1)); startHero(); } bindHeroSwipe(); } else { $("#heroSection").hidden = HERO_SLIDES.length === 0; $("#heroTrack").innerHTML = HERO_SLIDES.map((s, i) => `<article class="hero-slide ${i % 2 === 1 ? "alt" : ""}"><div class="hero-inner"><div class="hero-content"><span class="hero-pill">${esc(s.pill)}</span><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p><button class="btn primary" type="button" data-hero-target="${i === 0 ? "bestSection" : "dealsSection"}">${esc(s.button)}</button></div><img class="hero-img" src="${imgSrc(s.image)}" alt="${esc(s.title)}" loading="lazy" width="1200" height="675"></div></article>`).join(""); $("#heroDots").innerHTML = HERO_SLIDES.map((_, i) => `<button type="button" data-hero-dot="${i}" class="${i === heroIndex ? "active" : ""}" aria-label="Hero slide ${i + 1}"></button>`).join(""); $$("[data-hero-dot]").forEach(b => b.onclick = () => setHero(+b.dataset.heroDot)); $$("[data-hero-target]").forEach(b => b.onclick = () => scrollToId(b.dataset.heroTarget)); if (HERO_SLIDES.length){ setHero(Math.min(heroIndex, HERO_SLIDES.length - 1)); startHero(); } } } /* ROUND 4 (§15): hero finger swipe. #heroTrack transform slider hai (scroll container nahi) — finger swipe ka koi handler nahi tha, sirf dots + 5.2s auto. touch-action:pan-y (CSS C-S1) se horizontal drag JS ko milta hai, vertical page scroll ko jata hai. Drag ke dauran auto pause (clearInterval), chhorne par startHero() se resume. */ function bindHeroSwipe(){ const track = document.getElementById("heroTrack"); if (!track || track.dataset.heroSwipe) return; track.dataset.heroSwipe = "1"; let down = false, startX = 0, moved = 0; track.addEventListener("pointerdown", e => { if (!HERO_SLIDES.length) return; down = true; moved = 0; startX = e.clientX; clearInterval(heroTimer); try { track.setPointerCapture(e.pointerId); } catch (err) {} }); track.addEventListener("pointermove", e => { if (!down) return; const dx = e.clientX - startX; moved = dx; if (Math.abs(dx) > 8){ track.style.transition = "none"; track.style.transform = `translateX(calc(${-heroIndex * 100}% + ${dx}px))`; } }); const endSwipe = commit => { if (!down) return; down = false; track.style.transition = ""; if (commit && Math.abs(moved) > 50) setHero(heroIndex + (moved < 0 ? 1 : -1)); else setHero(heroIndex); startHero(); }; track.addEventListener("pointerup", () => endSwipe(true)); track.addEventListener("pointercancel", () => endSwipe(false)); } function setHero(i){
+/* V3.6: hero render (applySettings + products load dono se chalta hai, taa ke Fun-hero ko products ka wait na karna pare — boot race fix). */ function heroSlideHasText(s){ return [s&&s.pill,s&&s.title,s&&s.subtitle,s&&s.button].some(v=>String(v||"").trim()); } function heroSlideIsImageOnly(s){ return !!(s&&(String(s.image||"").trim()||String(s.mobile_image||s.image_mobile||"").trim())); } /* Full-width banner hero (Zeebay-style): slide mein image ho to sirf bara banner, upar koi text nahi — admin text fields ignore hote hain. */ function heroBannerSlide(s,i){ return `<article class="hero-slide is-image-only"><picture>${(s.mobile_image||s.image_mobile)&&(s.mobile_image||s.image_mobile)!==s.image?`<source media="(max-width:760px)" srcset="${imgSrc(s.mobile_image||s.image_mobile)}">`:""}<img class="hero-banner-img" width="1920" height="640" src="${imgSrc(s.image||s.mobile_image||s.image_mobile)}"  alt="${esc(s.title||"")}" ${i===0?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture></article>`; } function renderHero(){ PLAYFUL_HERO = false; stopFunHero(); if (isPlayful() && funHeroItems().length){ PLAYFUL_HERO = true; clearInterval(heroTimer); const items = funHeroItems(); const head = HERO_SLIDES[0] || {}; const hTitle = (head.title || "").trim() || (SETTINGS.store_name || "ShopNest"); const hSub = (head.subtitle || "").trim() || "Quality checked products | Cash on Delivery ke saath, poore Pakistan mein."; $("#heroSection").hidden = false; $("#heroTrack").innerHTML = `<article class="fun-hero"><div class="fun-hero-bg fh-bg-0"></div><div class="fun-hero-inner"><div class="fun-hero-copy"><h1>${esc(hTitle)}</h1><p>${esc(hSub)}</p></div><div class="fh-stage">${items.map((p, i) => `<div class="fh-item ${i === 0 ? "active" : ""}"><img src="${imgSrc(p.img || "")}" alt="${esc(productAlt(p))}" loading="lazy" width="800" height="800"><div class="fh-meta"><strong>${esc(p.name)}</strong><span>${fmt(p.price)}</span></div></div>`).join("")}</div><div class="fh-ctas"><button class="btn primary" type="button" data-hero-target="bestSection">Shop Now</button><button class="btn outline-light" type="button" data-hero-target="budgetSection">Shop by Budget</button></div></div></article>`; $("#heroDots").innerHTML = items.map((_, i) => `<button type="button" data-fh-dot="${i}" class="${i === 0 ? "active" : ""}" aria-label="Hero product ${i + 1}"></button>`).join(""); $$("[data-fh-dot]").forEach(b => b.onclick = () => showFunHero(+b.dataset.fhDot)); $$("[data-hero-target]").forEach(b => b.onclick = () => scrollToId(b.dataset.heroTarget)); $$("#heroTrack .fh-item").forEach((el, i) => el.onclick = () => openProduct(items[i].id)); funHeroIndex = 0; startFunHero(); } else if (isLuxury()) { $("#heroSection").hidden = HERO_SLIDES.length === 0; $("#heroTrack").innerHTML = HERO_SLIDES.map((s, i) => heroSlideIsImageOnly(s) ? heroBannerSlide(s, i) : `<article class="hero-slide"><img class="hero-img" src="${imgSrc(s.image)}" ${(s.mobile_image||s.image_mobile)?`srcset="${imgSrc(s.mobile_image||s.image_mobile)} 768w, ${imgSrc(s.image)} 1200w" sizes="(max-width:760px) 100vw, 600px"`:''} alt="${esc(s.title)}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} width="1200" height="675"></article>`).join(""); $("#heroDots").innerHTML = HERO_SLIDES.length > 1 ? HERO_SLIDES.map((_, i) => `<button type="button" data-hero-dot="${i}" class="${i === heroIndex ? "active" : ""}" aria-label="Hero slide ${i + 1}"></button>`).join("") : ""; $$("[data-hero-dot]").forEach(b => b.onclick = () => setHero(+b.dataset.heroDot)); if (HERO_SLIDES.length){ setHero(Math.min(heroIndex, HERO_SLIDES.length - 1)); startHero(); } bindHeroSwipe(); } else { $("#heroSection").hidden = HERO_SLIDES.length === 0; $("#heroTrack").innerHTML = HERO_SLIDES.map((s, i) => heroSlideIsImageOnly(s) ? heroBannerSlide(s, i) : `<article class="hero-slide ${i % 2 === 1 ? "alt" : ""}"><div class="hero-inner"><div class="hero-content"><span class="hero-pill">${esc(s.pill)}</span><h1>${esc(s.title)}</h1><p>${esc(s.subtitle)}</p><button class="btn primary" type="button" data-hero-target="${i === 0 ? "bestSection" : "dealsSection"}">${esc(s.button)}</button></div><img class="hero-img" src="${imgSrc(s.image)}" ${(s.mobile_image||s.image_mobile)?`srcset="${imgSrc(s.mobile_image||s.image_mobile)} 768w, ${imgSrc(s.image)} 1200w" sizes="(max-width:760px) 100vw, 600px"`:''} alt="${esc(s.title)}" ${i === 0 ? 'fetchpriority="high"' : 'loading="lazy"'} width="1200" height="675"></div></article>`).join(""); $("#heroDots").innerHTML = HERO_SLIDES.length > 1 ? HERO_SLIDES.map((_, i) => `<button type="button" data-hero-dot="${i}" class="${i === heroIndex ? "active" : ""}" aria-label="Hero slide ${i + 1}"></button>`).join("") : ""; $$("[data-hero-dot]").forEach(b => b.onclick = () => setHero(+b.dataset.heroDot)); $$("[data-hero-target]").forEach(b => b.onclick = () => scrollToId(b.dataset.heroTarget)); if (HERO_SLIDES.length){ setHero(Math.min(heroIndex, HERO_SLIDES.length - 1)); startHero(); } } } /* ROUND 4 (§15): hero finger swipe. #heroTrack transform slider hai (scroll container nahi) — finger swipe ka koi handler nahi tha, sirf dots + 5.2s auto. touch-action:pan-y (CSS C-S1) se horizontal drag JS ko milta hai, vertical page scroll ko jata hai. Drag ke dauran auto pause (clearInterval), chhorne par startHero() se resume. */ function bindHeroSwipe(){ const track = document.getElementById("heroTrack"); if (!track || track.dataset.heroSwipe) return; track.dataset.heroSwipe = "1"; let down = false, startX = 0, moved = 0; track.addEventListener("pointerdown", e => { if (!HERO_SLIDES.length) return; down = true; moved = 0; startX = e.clientX; clearInterval(heroTimer); try { track.setPointerCapture(e.pointerId); } catch (err) {} }); track.addEventListener("pointermove", e => { if (!down) return; const dx = e.clientX - startX; moved = dx; if (Math.abs(dx) > 8){ track.style.transition = "none"; track.style.transform = `translateX(calc(${-heroIndex * 100}% + ${dx}px))`; } }); const endSwipe = commit => { if (!down) return; down = false; track.style.transition = ""; if (commit && Math.abs(moved) > 50) setHero(heroIndex + (moved < 0 ? 1 : -1)); else setHero(heroIndex); startHero(); }; track.addEventListener("pointerup", () => endSwipe(true)); track.addEventListener("pointercancel", () => endSwipe(false)); } function setHero(i){
   if (!HERO_SLIDES.length) return;
   heroIndex = (i + HERO_SLIDES.length) % HERO_SLIDES.length;
   $("#heroTrack").style.transform = `translateX(-${heroIndex * 100}%)`;
@@ -946,11 +1160,13 @@ async function loadProducts(){
   const cachedProducts = (__publicStorefront && __publicStorefront.store && __publicStorefront.store.id === STORE_ID && Array.isArray(__publicStorefront.products)) ? __publicStorefront.products : null;
 if (!cachedProducts){
     console.error("Products cache nahi mila; storefront reload karein.");
+       document.querySelectorAll("#grid .sk-card").forEach(n => n.remove());
     $("#loadError").hidden = false;
     $("#resultsText").textContent = "";
     return;
   }
-  PRODUCTS = cachedProducts;
+PRODUCTS = cachedProducts;
+   buildSlugMap(); /* [PDP-SLUG] (2026-12-09): slug map banayein - product URLs ke liye. */
   if (!categoriesReady) categoriesReady = loadCategories();
   await categoriesReady;
   /* Visible categories table se; hidden categories nav/tiles/footer se gayab
@@ -959,8 +1175,13 @@ if (!cachedProducts){
   CAT_LIST = visibleCats.length ? visibleCats : [...new Set(PRODUCTS.map(p => p.cat).filter(Boolean))];
   /* F-1: boot + har product load ke baad ghost cart prune (toast sirf tab jab kuch hata ho). */
   pruneCart();
+  await loadReviewAggregates(); /* [REVIEWS] asal stars hisaab, fail ho to backup */
   renderCats(); renderHero(); applySections(); renderProductSections(); renderGrid(); renderLuxFooter(); renderCart();
   startSocialProof();
+   /* [PDP-SLUG] (2026-12-09): refresh / shared link - slug path /<slug> ya purana #product/<id> ho to wahi product kholo; history stack bhi set karo taa ke back homepage par jaye. PDP pehle se khula ho to dobara na kholo. */
+   (function(){ var pp = document.getElementById("productPage"); if (pp && !pp.hidden) return; var hid = pdpHashId(); if (hid !== null){ var hp = null; try { hp = findP(hid); } catch (e) {} if (hp){ pdpSetupLoadStack(hp.id); openProduct(hp.id, false); return; } } var slug = pdpSlugPath(); if (slug === null) return; var sp = null; try { sp = findBySlug(slug); } catch (e) {} if (!sp) return; pdpSetupLoadStack(sp.id); openProduct(sp.id, false); })();
+   /* [CATEGORY-PAGES-STEP7] Direct load / refresh category URL par (products + categories load ke baad, sirf aik dafa) — koi aur page pehle se khula ho to na chheerein; unknown category slug homepage par saaf URL ke saath. */
+   (function(){ if (__categoryPageOpened) return; __categoryPageOpened = true; var cs = categorySlugPath(); if (cs === null) return; var anyOpen = ["productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage"].some(function(id){ var el = document.getElementById(id); return el && !el.hidden; }); if (anyOpen) return; var cat = findCategoryBySlug(cs); if (!cat){ cleanCategoryUrl(); return; } categorySetupLoadStack(cat, cat); openCategoryPage(cat, cat, false); })();
 }
 function renderCats(){
   renderNav();
@@ -979,20 +1200,25 @@ function renderCats(){
   $("#footerCats").innerHTML = CAT_LIST.map(c => `<button type="button" data-footer-cat="${esc(c)}">${esc(c)}</button>`).join("");
   $$("[data-footer-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.footerCat, maxPrice: null }));
 }
-/* Categories marquee: content viewport se bara ho AUR animations on hon to
-   auto-scroll; warna duplicate set hata kar purana manual-scroll behaviour.
-   prefers-reduced-motion par bhi auto-scroll nahi chalta. */
+/* Categories marquee — [SHOPBYCAT-STEP6] (2026-12-11): pehle CSS animation
+   (catScroll) + overflow:hidden tha — ungli se swipe NAHI hoti thi, aur
+   kinaron ka fade (mask) naam aadha kaat deta tha. Ab row asal scroll
+   container hai: ungli/mouse se swipe hoti hai, auto-scroll JS se
+   scrollLeft chalata hai (wahi 55px/s raftaar, duplicate set ki wajah se
+   seamless loop), aur mask hata diya. prefers-reduced-motion ya
+   animations-off par aaj ki tarah koi auto-scroll nahi — sirf manual swipe.
+   Playful Pop par aaj ki tarah hamesha auto-slide (1 se zyada category ho). */
 function setupCatRail(){
   const vp = $("#catTiles");
   const rail = vp && vp.querySelector(".cat-rail");
   if (!vp || !rail) return;
+  stopCatAutoScroll();
   vp.classList.remove("marquee-on");
-  rail.style.animationDuration = "";
-  const off = SETTINGS.animations === false || REDUCED_MOTION; /* V3.6: Playful Pop par categories hamesha auto-slide (chahe content viewport se bara ho ya na ho) — FunBug wali manual swipe nahi. */ if (!off && document.body.classList.contains("theme-playful") && CAT_LIST.length > 1){ vp.classList.add("marquee-on"); rail.style.animationDuration = Math.max(14, Math.round(rail.scrollWidth / 2 / 55)) + "s"; return; }
+  const off = SETTINGS.animations === false || REDUCED_MOTION; /* V3.6: Playful Pop par categories hamesha auto-slide (chahe content viewport se bara ho ya na ho) — FunBug wali manual swipe nahi. */ if (!off && document.body.classList.contains("theme-playful") && CAT_LIST.length > 1){ vp.classList.add("marquee-on"); startCatAutoScroll(); return; }
   const half = rail.scrollWidth / 2;
   if (!off && half > vp.clientWidth + 10){
     vp.classList.add("marquee-on");
-    rail.style.animationDuration = Math.max(14, Math.round(half / 55)) + "s";
+    startCatAutoScroll();
   } else {
     /* Marquee nahi — dusra (duplicate) set hata dein. */
     const tiles = rail.querySelectorAll(".cat-tile");
@@ -1000,6 +1226,104 @@ function setupCatRail(){
   }
 }
 
+/* [SLIDERS-STEP4] (2026-12-12): shared smooth auto-slide engine — Shop by
+   Category aur trust cards dono ke liye. Pehle category rail setInterval
+   (50ms tick, 2.75px jump = 20 updates/sec) se chalti thi: 60Hz phone par
+   position har teesre frame par aik saath 2.75px kudti thi, is liye slide
+   shaky lagti thi. Ab requestAnimationFrame har display frame par chalta
+   hai, position fractional variable (pos) mein accumulate hoti hai
+   (55px/s = 60fps par 0.92px/frame, 120fps par 0.46px/frame), aur dt
+   clamp (max 50ms) tab-switch ke baad jump rokta hai. Scroll-snap auto ke
+   dauran "none" rehta hai (warna snap har chhoti advance wapas kheench
+   leta hai — S6b wala trap); user interaction par bhi snap "none" rehta hai taake swipe atke na.
+   Finger swipe ke dauran pause, chhorne par 0.9s mein auto resume; hover / off-screen /
+   hidden tab par pause, phir khud resume. Duplicate sets ki wajah se
+   loop width par wrap seamless hai. */
+function slideRailState(vp){
+  if (!vp._slide4){
+    vp._slide4 = { raf: null, last: 0, pos: null, userAt: 0, hover: false, focus: false, touching: false, inView: true, loop: 0, repeats: 2, railSel: "", onClass: "", bound: false, io: null };
+  }
+  return vp._slide4;
+}
+function slideRailLoop(vp, st){
+  if (st.loop > 0) return st.loop;
+  const rail = vp.querySelector(st.railSel);
+  if (!rail || !st.repeats) return 0;
+  st.loop = rail.scrollWidth / st.repeats;
+  return st.loop;
+}
+function slideRailFrame(vp, now){
+  const st = slideRailState(vp);
+  st.raf = requestAnimationFrame(function(t){ slideRailFrame(vp, t); });
+  if (!vp.isConnected || !vp.classList.contains(st.onClass)){ stopSlideRail(vp); return; }
+  const dt = st.last ? Math.min(50, Math.max(0, now - st.last)) : 16.7;
+  st.last = now;
+  if (st.hover || st.focus || st.touching || !st.inView || document.hidden || (now - st.userAt <= 900)){ st.pos = vp.scrollLeft; return; }
+  if (st.pos === null || Math.abs(vp.scrollLeft - st.pos) > 2) st.pos = vp.scrollLeft;
+  const loop = slideRailLoop(vp, st);
+  if (!(loop > 0)) return;
+  vp.style.scrollSnapType = "none";
+  st.pos += (55 * dt) / 1000;
+  while (st.pos >= loop) st.pos -= loop;
+  while (st.pos < 0) st.pos += loop;
+  vp.scrollLeft = st.pos;
+}
+function bindSlideRail(vp){
+  const st = slideRailState(vp);
+  if (st.bound) return;
+  st.bound = true;
+  const user = function(){ st.userAt = performance.now(); vp.style.scrollSnapType = "none"; st.pos = vp.scrollLeft; };  const down = function(){ st.touching = true; user(); };  const up = function(){ st.touching = false; user(); };
+  ["pointerdown", "touchstart"].forEach(function(ev){ vp.addEventListener(ev, down, { passive: true }); }); vp.addEventListener("wheel", user, { passive: true });
+  ["pointerup", "pointercancel", "touchend", "touchcancel"].forEach(function(ev){ vp.addEventListener(ev, up, { passive: true }); });
+  vp.addEventListener("scroll", function(){
+    if (st.touching){ st.pos = vp.scrollLeft; }
+  }, { passive: true });
+  vp.addEventListener("mouseenter", function(){ if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) st.hover = true; });
+  vp.addEventListener("mouseleave", function(){ st.hover = false; });
+  vp.addEventListener("focusin", function(e){ try { st.focus = !!(e.target && e.target.matches && e.target.matches(":focus-visible")); } catch (err) { st.focus = false; } });
+  vp.addEventListener("focusout", function(){ st.focus = false; st.userAt = performance.now(); });
+  window.addEventListener("resize", function(){ st.loop = 0; st.pos = vp.scrollLeft; }, { passive: true });
+  if ("IntersectionObserver" in window){
+    st.io = new IntersectionObserver(function(entries){ entries.forEach(function(e){ st.inView = e.isIntersecting; }); }, { threshold: 0 });
+    st.io.observe(vp);
+  }
+  if (document.fonts && document.fonts.ready && document.fonts.ready.then){
+    document.fonts.ready.then(function(){ st.loop = 0; });
+  }
+}
+function startSlideRail(vp, railSel, onClass, repeats){
+  if (!vp) return;
+  const st = slideRailState(vp);
+  st.railSel = railSel;
+  st.onClass = onClass;
+  st.repeats = repeats || 2;
+  st.loop = 0;
+  st.pos = vp.scrollLeft;
+  st.last = 0;
+  st.userAt = performance.now() - 901;
+  bindSlideRail(vp);
+  if (st.raf === null) st.raf = requestAnimationFrame(function(t){ slideRailFrame(vp, t); });
+}
+function stopSlideRail(vp){
+  if (!vp || !vp._slide4) return;
+  const st = vp._slide4;
+  if (st.raf !== null){ cancelAnimationFrame(st.raf); st.raf = null; }
+  st.last = 0;
+  st.pos = null;
+  vp.style.scrollSnapType = "";
+}
+function startCatAutoScroll(){
+  startSlideRail(document.getElementById("catTiles"), ".cat-rail", "marquee-on", 2);
+}
+function stopCatAutoScroll(){
+  stopSlideRail(document.getElementById("catTiles"));
+}
+function setupTrustRail(){
+  const vp = document.querySelector("#trustSection .trust-grid");
+  if (!vp) return;
+  if (vp.classList.contains("trust-slide-on")) startSlideRail(vp, ".trust-rail", "trust-slide-on", 4);
+  else stopSlideRail(vp);
+}
 /* ---------- Product cards & sections ---------- */
 function cardHTML(p, opts = {}){
   const off = effectivePct(p);
@@ -1015,11 +1339,11 @@ function cardHTML(p, opts = {}){
      ~60 chars, escaped; desc khaali ho to line hi nahi banti. */
   const spec = (ACTIVE_THEME && ACTIVE_THEME.layout && ACTIVE_THEME.layout.card === "spec" && String(p.desc || "").trim())
     ? `<p class="card-spec">${esc(String(p.desc).slice(0, 60))}</p>` : "";
-  /* V3.6: gallery ho (main + extra images) to card image swipeable carousel banti hai — dots + touch swipe + auto-rotate. */ const imgs = [String(p.img || "").trim(), ...galleryOf(p)].filter(Boolean); const imgArea = imgs.length > 1 ? `<div class="card-gallery" data-gallery><div class="cg-track">${imgs.map((u, i) => `<img src="${imgSrc(u)}" alt="${esc(p.name)}" loading="lazy" width="800" height="800" class="${i === 0 ? "on" : ""}">`).join("")}</div><div class="cg-dots">${imgs.map((_, i) => `<button type="button" data-cg-dot="${i}" class="${i === 0 ? "on" : ""}" aria-label="Image ${i + 1}"></button>`).join("")}</div></div>` : `<img src="${imgSrc(p.img || "")}" alt="${esc(p.name)}" loading="lazy" width="800" height="800">`; return `<article class="card reveal ${out ? "is-oos" : ""}">
-    <div class="card-imgwrap" data-view="${p.id}">${imgArea}${badge}${oosBadge}${out ? "" : `<button type="button" class="lux-plus" data-add="${p.id}" aria-label="Add to cart">+</button>`}</div>
+  /* V3.6: gallery ho (main + extra images) to card image swipeable carousel banti hai — dots + touch swipe + auto-rotate. */ const imgs = [String(p.img || "").trim(), ...galleryOf(p)].filter(Boolean); const imgArea = imgs.length > 1 ? `<div class="card-gallery" data-gallery><div class="cg-track">${imgs.map((u, i) => `<img src="${imgSrc(u)}" alt="${esc(productAlt(p))}" loading="lazy" width="800" height="800" class="${i === 0 ? "on" : ""}">`).join("")}</div><div class="cg-dots">${imgs.map((_, i) => `<button type="button" data-cg-dot="${i}" class="${i === 0 ? "on" : ""}" aria-label="Image ${i + 1}"></button>`).join("")}</div></div>` : `<img src="${imgSrc(p.img || "")}" alt="${esc(productAlt(p))}" loading="lazy" width="800" height="800">`; return `<article class="card reveal ${out ? "is-oos" : ""}" data-card="${p.id}">
+    <a class="card-imgwrap" href="/${productSlug(p)}" data-view="${p.id}">${imgArea}${badge}${oosBadge}${out ? "" : `<button type="button" class="lux-plus" data-add="${p.id}" aria-label="Add to cart">+</button>`}</a>
     <div class="card-body">
-      <p class="card-fabric${p.fabric ? " has-fabric" : ""}">${esc(p.fabric || "")}</p> <h3 class="card-title" data-view="${p.id}">${esc(p.name)}</h3>${spec}
-      <p class="stars">${stars(p.rating)} <small>${ratingOf(p).toFixed(1)} (${reviewsOf(p)})</small></p>
+      <p class="card-fabric${p.fabric ? " has-fabric" : ""}">${esc(p.fabric || "")}</p> <a class="card-title" href="/${productSlug(p)}" data-view="${p.id}">${esc(p.name)}</a>${spec}
+      <p class="stars">${stars(ratingOf(p))} <small>${ratingOf(p).toFixed(1)} (${reviewsOf(p)})</small></p>
       <div class="price"><strong>${fmt(p.price)}</strong>${Number(p.old) > Number(p.price) ? `<del>${fmt(p.old)}</del>` : ""}${off > 0 ? `<span class="sale-off-badge">-${off}%</span>` : ""}</div>
       <p class="deliv ${feeOf(p) ? "paid" : ""}">${delivText(p)}</p>
       <div class="card-actions">${actions}</div>
@@ -1033,9 +1357,10 @@ function cardAddToCart(id, qty){ const p = findP(id); if (!p) return; if (produc
 function cardBuyNow(id, qty){ const p = findP(id); if (!p) return; if (productHasOptions(p)){ openProduct(id); return; } buyNow(id, qty); }
 function bindCards(root){
   if (!root) return;
-  root.querySelectorAll("[data-add]").forEach(b => b.onclick = e => { e.stopPropagation(); cardAddToCart(+b.dataset.add, 1); });
+  root.querySelectorAll("[data-add]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); cardAddToCart(+b.dataset.add, 1); });
   root.querySelectorAll("[data-order]").forEach(b => b.onclick = e => { e.stopPropagation(); cardBuyNow(+b.dataset.order, 1); });
-  root.querySelectorAll("[data-view]").forEach(el => el.onclick = () => openProduct(+el.dataset.view)); /* V3.6 card gallery: dots + touch swipe (click card kholne se nahi takrata). */ root.querySelectorAll("[data-gallery]").forEach(g => { g.querySelectorAll("[data-cg-dot]").forEach(d => d.onclick = e => { e.stopPropagation(); cgShow(g, +d.dataset.cgDot); }); let sx = null; g.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true }); g.addEventListener("touchend", e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 30) cgShow(g, +(g.dataset.cg || 0) + (dx < 0 ? 1 : -1)); sx = null; }, { passive: true }); });
+  root.querySelectorAll("[data-view]").forEach(el => el.onclick = e => { if (e) e.preventDefault(); openProduct(+el.dataset.view); });
+   root.querySelectorAll("[data-card]").forEach(c => c.onclick = e => { if (e.target.closest("button,a,input,select,textarea")) return; openProduct(+c.dataset.card); }); /* V3.6 card gallery: dots + touch swipe (click card kholne se nahi takrata). */ root.querySelectorAll("[data-gallery]").forEach(g => { g.querySelectorAll("[data-cg-dot]").forEach(d => d.onclick = e => { e.stopPropagation(); cgShow(g, +d.dataset.cgDot); }); let sx = null; g.addEventListener("touchstart", e => { sx = e.touches[0].clientX; }, { passive: true }); g.addEventListener("touchend", e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 30) cgShow(g, +(g.dataset.cg || 0) + (dx < 0 ? 1 : -1)); sx = null; }, { passive: true }); });
 }
 function renderInto(id, list, opts){
   const el = document.getElementById(id);
@@ -1049,9 +1374,6 @@ function renderProductSections(){
   renderInto("newGrid", [...PRODUCTS].sort((a,b) => b.id - a.id).slice(0, secTotal("new_arrivals", 20)), { newBadge: true }); if (isLuxury()){ appendViewAll("newGrid", "DAILY NEW IN", "All"); ensureSwipeWrap(document.getElementById("newGrid")); }
   renderInto("dealGrid", PRODUCTS.filter(p => effectivePct(p) >= 20).sort((a,b) => effectivePct(b) - effectivePct(a) || reviewsOf(b) - reviewsOf(a)).slice(0, secTotal("deals", 8))); renderThemeSection("featured", renderFeatured); renderThemeSection("reels", renderReels); renderThemeSection("blog", renderBlog); renderThemeSection("festive", renderFestive); renderThemeSection("unstitched_tabs", renderUnstitchedTabs); renderThemeSection("readytowear_tabs", renderRtwTabs); renderThemeSection("editorial", renderEditorial); updateLuxNav(); startCardGalleries();
   renderReviews();
-  const hot = [...PRODUCTS].sort((a,b) => ratingOf(b) - ratingOf(a) || reviewsOf(b) - reviewsOf(a))[0];
-  $("#hotOrderBtn").disabled = !hot;
-  $("#hotOrderBtn").onclick = () => { if (hot) openProduct(hot.id); };
   watchReveals();
   /* V3.4: hot + reviews auto-slide (pehli render par setup; dataset
      guard dobara timer nahi banne deta). */
@@ -1080,7 +1402,7 @@ function renderGrid(){
   const _allList = currentList(); const _cap = secTotal("all_products", 0);
   const _limit = _cap ? _cap : gridShown;
   const list = _allList.slice(0, _limit);
-  /* F-6: zero products — khaali shop ki bajaye dostana message. */
+  /* F-6: zero products | khaali shop ki bajaye dostana message. */
   const _emptyMsg = $("#emptyMsg");
   if (!PRODUCTS.length){
     $("#resultsText").textContent = "";
@@ -1101,9 +1423,10 @@ function renderGrid(){
   bindCards(grid);
   watchReveals();
 }
-function setFilter({ cat = activeCat, maxPrice: nextMax = maxPrice, sort, label} = {}){ gridShown = 50; /* FE-P1: naya filter = pehle 50 se shuru */ activeCat = cat; maxPrice = nextMax; if (sort) $("#sortSelect").value = sort; /* V3.12 FIX (collection pages): tile / VIEW ALL clicks open a dedicated collection page under Luxury — the old renderGrid() path updated the hidden All Products grid. (Item 2's Trending re-render is superseded by this page navigation; F4's Filters sheet APPLY -> renderTrending stays as-is.) */ if (isLuxury()){ openCollection({ cat, label: label || (cat === "All"? "All Products": cat), maxPrice: nextMax, sort}); return;}
+function setFilter({ cat = activeCat, maxPrice: nextMax = maxPrice, sort, label} = {}){ gridShown = 50; /* FE-P1: naya filter = pehle 50 se shuru */ activeCat = cat; maxPrice = nextMax; if (sort) $("#sortSelect").value = sort; /* [CATEGORY-PAGES-STEP7] (2026-12-12): asal category (All/budget nahi) ka click har theme mein category ka apna page kholta hai /category/<slug> URL ke saath — homepage filter-scroll khatam. All / budget / New Arrivals ka purana behaviour waisa hi hai (Luxury collection page, baaki themes homepage scroll), sirf category URL saaf ho jata hai. */ if (cat !== "All" && nextMax === null){ openCategoryPage(cat, label || cat, true, sort); return; } if (isLuxury()){ cleanCategoryUrl(); openCollection({ cat, label: label || (cat === "All"? "All Products": cat), maxPrice: nextMax, sort}); return;}
 
 
+  cleanCategoryUrl(); resetStoreTitle();
   showPage("homeView");
   renderCats(); renderGrid();
   requestAnimationFrame(() => scrollToId("shop"));
@@ -1119,26 +1442,74 @@ function scrollToId(id){
    Product image naam se match karke lagti hai; match na ho to glyph. */
 function renderReviews(){
   const list = (SETTINGS && Array.isArray(SETTINGS.reviews)) ? SETTINGS.reviews : [];
-  $("#reviewTrack").innerHTML = list.map(r => {
-    const p = PRODUCTS.find(x => x.name === r.product);
-    const media = (p && p.img) ? `<img src="${safeUrl(p.img)}" alt="${esc(r.product)}" loading="lazy" width="200" height="200">` : `<span class="review-glyph">${icon("bag")}</span>`;
+  const pool = PRODUCTS.filter(x => x.active !== false && x.img);
+  $("#reviewTrack").innerHTML = list.map((r, i) => {
+    const p = PRODUCTS.find(x => x.name === r.product) || pool[i % Math.max(pool.length, 1)];
+    const pname = p ? p.name : r.product;
+    const media = (p && p.img) ? `<img src="${safeUrl(p.img)}" alt="${esc(pname)}" loading="lazy" width="200" height="200">` : `<span class="review-glyph">${icon("bag")}</span>`;
     const who = r.city ? `${esc(r.name)} — ${esc(r.city)}` : esc(r.name);
     const rt = Number(r.rating) || 0;
     return `<article class="review-card reveal">
-    <div class="review-product">${media}<strong>${esc(r.product)}</strong></div>
+    <div class="review-product">${media}<strong>${esc(pname)}</strong></div>
     <p class="stars">${stars(rt)} <small>${rt.toFixed(1)}</small></p>
     <p>${esc(r.text)}</p>
     <p class="reviewer">${who}</p>
   </article>`;
   }).join("");
 }
-/* ---------- V3.6: Featured pick + Instagram reels + Blog ---------- */ function renderFeatured(){ const el = document.getElementById("featuredSection"); if (!el) return; if (!isPlayful()){ el.hidden = true; return; } const pool = PRODUCTS.filter(p => p.active !== false); const pick = pool.find(p => p.featured) || [...pool].sort((a, b) => reviewsOf(b) - reviewsOf(a))[0]; if (!pick){ el.hidden = true; return; } el.hidden = false; const bullets = String(pick.desc || "").split(String.fromCharCode(10)).map(s => s.trim()).filter(Boolean).slice(0, 4); document.getElementById("featuredBand").innerHTML = `<div class="fb-band"><div class="fb-media"><img src="${imgSrc(pick.img || "")}" alt="${esc(pick.name)}" loading="lazy" width="800" height="800"></div><div class="fb-body"><p class="eyebrow">FEATURED PICK</p><h3>${esc(pick.name)}</h3>${bullets.length ? `<ul>${bullets.map(b => `<li>✓ ${esc(b)}</li>`).join("")}</ul>` : ""}<p class="stars">${stars(pick.rating)} <small>${ratingOf(pick).toFixed(1)} (${reviewsOf(pick)})</small></p><div class="price"><strong>${fmt(pick.price)}</strong>${Number(pick.old) > Number(pick.price) ? `<del>${fmt(pick.old)}</del>` : ""}</div><p class="deliv">${delivText(pick)}</p><div class="fb-actions"><button class="btn primary" type="button" data-fb-add="${pick.id}">Add to Cart</button><button class="btn" type="button" data-fb-view="${pick.id}">See full details →</button></div></div></div>`; const add = document.querySelector("[data-fb-add]"); const view = document.querySelector("[data-fb-view]"); if (add) add.onclick = () => cardAddToCart(pick.id, 1); if (view) view.onclick = () => openProduct(pick.id); } function renderReels(){ const el = document.getElementById("reelsSection"); if (!el) return; const list = (SETTINGS && Array.isArray(SETTINGS.instaReels)) ? SETTINGS.instaReels : []; const show = (isPlayful() || isLuxury()) && SETTINGS.showReels !== false && list.length > 0; el.hidden = !show; if (!show) return; /* V3.12: Luxury par section "Spotted Wearing Asim Jofa" kehlata hai — left-aligned, no eyebrow. */ if (isLuxury()){ const ti = el.querySelector(".section-title"); if (ti){ ti.textContent = "Spotted Wearing Asim Jofa"; ti.classList.add("left"); } } const handle = String(SETTINGS.instaHandle || "").replace(/^@/, "").trim(); /* V3.11: Luxury mein Spotted IG-post card hota hai (neechay). */ if (isLuxury()){ renderReelsLuxury(list, handle); return;} document.getElementById("reelsFollow").innerHTML = handle ? `<a class="btn outline-light" href="https://instagram.com/${encodeURIComponent(handle)}" target="_blank" rel="noopener">Follow @${esc(handle)}</a>` : ""; document.getElementById("reelsRow").innerHTML = list.map(r => { const v = String(r.video || "").trim(); const media = /\.mp4(\?|$)/i.test(v) ? `<video src="${safeUrl(v)}" poster="${safeUrl(r.poster || "")}" muted loop playsinline preload="metadata"></video>` : `<a href="${safeUrl(v) || "#"}" target="_blank" rel="noopener"><img src="${imgSrc(r.poster || "")}" alt="${esc(r.title || "")}" loading="lazy" width="800" height="800"></a>`; return `<article class="reel-card">${media}<p>${esc(r.title || "")}</p></article>`; }).join(""); document.querySelectorAll("#reelsRow video").forEach(v => { try { const pr = v.play(); if (pr) pr.catch(() => {}); } catch (e) {} }); bindReelsDrag(); } function renderBlog(){ const el = document.getElementById("blogSection"); if (!el) return; const list = (SETTINGS && Array.isArray(SETTINGS.blogPosts)) ? SETTINGS.blogPosts : []; const show = isPlayful() && SETTINGS.showBlog !== false && list.length > 0; el.hidden = !show; if (!show) return; document.getElementById("blogGrid").innerHTML = list.map(b => `<article class="blog-card">${b.img ? `<img src="${safeUrl(b.img)}" alt="${esc(b.title)}">` : ""}<h3>${esc(b.title)}</h3><p>${esc(b.excerpt)}</p>${b.link ? `<a href="${safeUrl(b.link)}" target="_blank" rel="noopener">Read more →</a>` : ""}</article>`).join(""); } /* ---------- V3.12 helpers ---------- */
+/* ---------- V3.6: Featured pick + Instagram reels + Blog ---------- */ function renderFeatured(){ const el = document.getElementById("featuredSection"); if (!el) return; if (!isPlayful()){ el.hidden = true; return; } const pool = PRODUCTS.filter(p => p.active !== false); const pick = pool.find(p => p.featured) || [...pool].sort((a, b) => reviewsOf(b) - reviewsOf(a))[0]; if (!pick){ el.hidden = true; return; } el.hidden = false; const bullets = String(pick.desc || "").split(String.fromCharCode(10)).map(s => s.trim()).filter(Boolean).slice(0, 4); document.getElementById("featuredBand").innerHTML = `<div class="fb-band"><div class="fb-media"><img src="${imgSrc(pick.img || "")}" alt="${esc(productAlt(pick))}" loading="lazy" width="800" height="800"></div><div class="fb-body"><p class="eyebrow">FEATURED PICK</p><h3>${esc(pick.name)}</h3>${bullets.length ? `<ul>${bullets.map(b => `<li>✓ ${esc(b)}</li>`).join("")}</ul>` : ""}<p class="stars">${stars(ratingOf(pick))} <small>${ratingOf(pick).toFixed(1)} (${reviewsOf(pick)})</small></p><div class="price"><strong>${fmt(pick.price)}</strong>${Number(pick.old) > Number(pick.price) ? `<del>${fmt(pick.old)}</del>` : ""}</div><p class="deliv">${delivText(pick)}</p><div class="fb-actions"><button class="btn primary" type="button" data-fb-add="${pick.id}">Add to Cart</button><button class="btn" type="button" data-fb-view="${pick.id}">See full details →</button></div></div></div>`; const add = document.querySelector("[data-fb-add]"); const view = document.querySelector("[data-fb-view]"); if (add) add.onclick = () => cardAddToCart(pick.id, 1); if (view) view.onclick = () => openProduct(pick.id); } function renderReels(){ const el = document.getElementById("reelsSection"); if (!el) return; const list = (SETTINGS && Array.isArray(SETTINGS.instaReels)) ? SETTINGS.instaReels : []; const show = (isPlayful() || isLuxury()) && SETTINGS.showReels !== false && list.length > 0; el.hidden = !show; if (!show) return; /* V3.12: Luxury par section "Spotted Wearing Asim Jofa" kehlata hai — left-aligned, no eyebrow. */ if (isLuxury()){ const ti = el.querySelector(".section-title"); if (ti){ ti.textContent = "Spotted Wearing Asim Jofa"; ti.classList.add("left"); } } const handle = String(SETTINGS.instaHandle || "").replace(/^@/, "").trim(); /* V3.11: Luxury mein Spotted IG-post card hota hai (neechay). */ if (isLuxury()){ renderReelsLuxury(list, handle); return;} document.getElementById("reelsFollow").innerHTML = handle ? `<a class="btn outline-light" href="https://instagram.com/${encodeURIComponent(handle)}" target="_blank" rel="noopener">Follow @${esc(handle)}</a>` : ""; document.getElementById("reelsRow").innerHTML = list.map(r => { const v = String(r.video || "").trim(); const media = /\.mp4(\?|$)/i.test(v) ? `<video src="${safeUrl(v)}" poster="${safeUrl(r.poster || "")}" muted loop playsinline preload="metadata"></video>` : `<a href="${safeUrl(v) || "#"}" target="_blank" rel="noopener"><img src="${imgSrc(r.poster || "")}" alt="${esc(r.title || "")}" loading="lazy" width="800" height="800"></a>`; return `<article class="reel-card">${media}<p>${esc(r.title || "")}</p></article>`; }).join(""); document.querySelectorAll("#reelsRow video").forEach(v => { try { const pr = v.play(); if (pr) pr.catch(() => {}); } catch (e) {} }); bindReelsDrag(); } function productAlt(p){ var parts = [String((p && p.name) || "").trim()]; if (p && p.cat) parts.push(String(p.cat).trim()); parts.push((SETTINGS.store_name || DEFAULT_SETTINGS.store_name) + " Pakistan"); return parts.filter(Boolean).join(" | "); }
+function blogSlugOf(b){ return slugify(b && b.slug) || slugify(b && b.title) || "post"; }
+function blogList(){ var used = {}; return ((SETTINGS && Array.isArray(SETTINGS.blogPosts)) ? SETTINGS.blogPosts : []).filter(function(b){ return b && String(b.title || "").trim(); }).map(function(b){ var s = blogSlugOf(b); while (used[s]) s = s + "-2"; used[s] = true; return Object.assign({}, b, { __slug: s }); }); }
+function blogImgOf(b){ if (b.img) return b.img; var t=(b.__slug+" "+b.title).toLowerCase(); var keys=t.includes("car")?["windshield crack","car glass"]:t.includes("kitchen")?["vegetable chopper","spray mop"]:["shoe rack","storage trolley","storage"]; for (var k of keys){ var pr=(typeof PRODUCTS!=="undefined"?PRODUCTS:[]).find(function(x){ return String(x.name||"").toLowerCase().includes(k); }); if (pr && pr.img) return pr.img; } var f=(typeof PRODUCTS!=="undefined"?PRODUCTS:[]).find(function(x){ return x.img; }); return f?f.img:""; }
+function blogDateFmt(d){ var m = String(d || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return d || ""; var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]; return (+m[3]) + " " + months[(+m[2]) - 1] + " " + m[1]; } function blogCardHTML(b){ var im=blogImgOf(b); var inner=(im?'<img src="'+safeUrl(im)+'" alt="'+esc(b.imgAlt||b.title)+'" width="800" height="500" loading="lazy" decoding="async">':"")+"<h3>"+esc(b.title)+"</h3>"+(b.date?'<p class="blog-date">'+esc(blogDateFmt(b.date))+"</p>":"")+"<p>"+esc(b.excerpt)+"</p>"; return '<article class="blog-card"><a class="blog-card-link" href="/blog/'+b.__slug+(location.search||"")+'" data-blogpost="'+b.__slug+'">'+inner+"<span>Read more \u2192</span></a></article>"; }
+function bindBlogCards(root){ (root || document).querySelectorAll("[data-blogpost]").forEach(function(a){ a.onclick = function(e){ e.preventDefault(); openBlogPost(a.dataset.blogpost, true); }; }); }
+function renderBlog(){ const el = document.getElementById("blogSection"); if (!el) return; const list = blogList(); const show = SETTINGS.showBlog !== false && list.length > 0; el.hidden = !show; if (!show) return; document.getElementById("blogGrid").innerHTML = list.slice(0, 6).map(blogCardHTML).join(""); bindBlogCards(el); }
+function blogBodyHTML(body){
+  var lines = String(body || "").split(/\r?\n/); var html = ""; var inList = false;
+  function inline(t){ return esc(t).replace(/\[([^\]]+)\]\((\/[^)\s]+|https?:\/\/[^)\s]+)\)/g, function(m, txt, url){ var ext = /^https?:/i.test(url); return '<a href="' + url + '"' + (ext ? ' target="_blank" rel="noopener"' : "") + ">" + txt + "</a>"; }); }
+  lines.forEach(function(raw){ var line = raw.trim();
+    if (!line){ if (inList){ html += "</ul>"; inList = false; } return; }
+    if (/^-\s*/.test(line) && line.length > 1 && !/^--/.test(line)){ if (!inList){ html += "<ul>"; inList = true; } html += "<li>" + inline(line.replace(/^-\s*/, "")) + "</li>"; return; }
+    if (inList){ html += "</ul>"; inList = false; }
+    var __im = line.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/); if (__im) html += '<figure class="blog-fig"><img src="' + safeUrl(__im[2]) + '" alt="' + esc(__im[1]) + '" width="1200" height="675" loading="lazy" decoding="async"></figure>'; else if (/^#{2,3}\s*/.test(line)) html += "<h2>" + inline(line.replace(/^#{2,3}\s*/, "")) + "</h2>";
+    else html += "<p>" + inline(line) + "</p>";
+  });
+  if (inList) html += "</ul>";
+  return html;
+}
+function blogSetMeta(title, desc){ document.title = title; var m = document.querySelector('meta[name="description"]'); if (!m){ m = document.createElement("meta"); m.name = "description"; document.head.appendChild(m); } m.content = desc; }
+function openBlog(push){
+  var list = blogList(); var grid = document.getElementById("blogListGrid"); if (!grid) return false;
+  grid.innerHTML = list.length ? list.map(blogCardHTML).join("") : '<p class="hint">Abhi koi article nahi.</p>';
+  bindBlogCards(grid);
+  var name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
+  blogSetMeta("Blog | " + name, "Buying guides aur tips | " + name + ". Cash on Delivery across Pakistan.");
+  if (push !== false){ __saveHomeScroll(); var url = "/blog" + (location.search || ""); if ((location.pathname + location.search) !== url){ try { history.pushState({ view: "blog" }, "", url); } catch (e) {} } }
+  showPage("blogPage"); if (typeof updateLuxNav === "function") updateLuxNav(); return true;
+}
+function openBlogPost(slug, push){
+  var post = blogList().find(function(b){ return b.__slug === String(slug || "").toLowerCase(); });
+  if (!post) return false;
+  var t = document.getElementById("blogPostTitle"); if (t) t.textContent = post.title;
+  var d = document.getElementById("blogPostDate"); if (d){ d.textContent = blogDateFmt(post.date); d.hidden = !post.date; }
+  var im = document.getElementById("blogPostImg"); if (im){ var __bim=blogImgOf(post); if (__bim){ im.src = safeUrl(__bim); im.alt = post.imgAlt || post.title; im.hidden = false; } else im.hidden = true; }
+  var b = document.getElementById("blogPostBody"); if (b) b.innerHTML = blogBodyHTML(post.body || post.excerpt);
+  var name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
+  blogSetMeta((post.seoTitle || post.title) + " | " + name, String(post.excerpt || post.title).slice(0, 200));
+  if (push !== false){ __saveHomeScroll(); var url = "/blog/" + post.__slug + (location.search || ""); if ((location.pathname + location.search) !== url){ try { history.pushState({ view: "blogpost", slug: post.__slug }, "", url); } catch (e) {} } }
+  var cr = document.getElementById("blogCrumb"); if (cr){ cr.innerHTML = '<a href="/" data-crumb-home="1">Home</a> &gt; <a href="/blog" data-crumb-blog="1">Blog</a> &gt; <span>' + esc(post.title) + "</span>"; var ch = cr.querySelector("[data-crumb-home]"); if (ch) ch.onclick = function(e){ e.preventDefault(); showHome(); }; var cb = cr.querySelector("[data-crumb-blog]"); if (cb) cb.onclick = function(e){ e.preventDefault(); openBlog(true); }; }
+  var au = document.getElementById("blogAuthor"); if (au){ var aName = post.authorName || name; var aRole = post.authorRole || "Store team"; var aImg = post.authorImg || SETTINGS.logo_url || ""; au.innerHTML = (aImg ? '<img src="' + safeUrl(aImg) + '" alt="' + esc(aName) + '">' : "") + "<div><strong>" + esc(aName) + "</strong><span>" + esc(aRole) + "</span></div>"; au.hidden = false; }
+  showPage("blogPostPage"); if (typeof updateLuxNav === "function") updateLuxNav(); return true;
+}
+function blogPath(){ var parts = String(location.pathname || "/").split("/").filter(function(x){ return x; }); if (parts.length === 1 && parts[0].toLowerCase() === "blog") return { list: true }; if (parts.length === 2 && parts[0].toLowerCase() === "blog") return { slug: parts[1].toLowerCase() }; return null; }
+/* showBlog sirf homepage blog section hide/show karta hai; header/footer Blog link posts honay par hamesha dikhe. */ function blogNavHTML(){ return (blogList().length) ? '<button type="button" data-blognav="1">Blog</button>' : ""; }
+function bindBlogNav(root){ (root || document).querySelectorAll("[data-blognav]").forEach(function(b){ b.onclick = function(){ openBlog(true); }; }); } /* ---------- V3.12 helpers ---------- */
 function isNewP(p){ return [...PRODUCTS].sort((a, b) => b.id - a.id).slice(0, 20).some(x => x.id === p.id); }
 function pcsOf(p){ const t = String((p.name || "") + " " + (p.desc || "")).toLowerCase(); if (/3\s?pc/.test(t)) return "3pc"; if (/2\s?pc/.test(t)) return "2pc"; if (/1\s?pc/.test(t)) return "1pc"; return null; }
 function luxFabricOptions(){ const set = new Set(); PRODUCTS.forEach(p => { const f = String(p.fabric || "").trim(); if (f) set.add(f); }); return [...set]; }
 function luxPcsOptions(){ const set = new Set(); PRODUCTS.forEach(p => { const v = pcsOf(p); if (v) set.add(v); }); return ["1pc", "2pc", "3pc"].filter(v => set.has(v)); }
 /* V3.12 FIX B2: row arrows that do nothing must not ship — New Arrivals is a vertical grid at desktop (>900px), so its ‹ › arrows scroll nothing. Hide both arrows when the row cannot scroll; at the edges disable the arrow that has nowhere to go. Re-synced on scroll, on resize, and after every re-render (ensureSwipeWrap runs on each one). */ let rowArrowResizeBound = false; function syncRowArrows(grid){ if (!grid) return; const wrap = grid.parentElement; if (!wrap ||!wrap.classList.contains("swipe-wrap")) return; const prev = wrap.querySelector(".row-arrow.prev"), next = wrap.querySelector(".row-arrow.next"); const can = grid.scrollWidth > grid.clientWidth + 4; if (prev) prev.hidden =!can; if (next) next.hidden =!can; if (can){ if (prev) prev.disabled = grid.scrollLeft <= 4; if (next) next.disabled = grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4;}} function ensureSwipeWrap(grid){ if (!grid ||!isLuxury()) return; if (!(grid.parentElement && grid.parentElement.classList.contains("swipe-wrap"))){ const wrap = document.createElement("div"); wrap.className = "swipe-wrap"; grid.parentNode.insertBefore(wrap, grid); wrap.appendChild(grid); const mk = (cls, label, dir) => { const b = document.createElement("button"); b.type = "button"; b.className = "row-arrow " + cls; b.textContent = label; b.setAttribute("aria-label", label === "‹" ? "Previous" : "Next"); b.onclick = () => grid.scrollBy({ left: dir * grid.clientWidth * 0.8, behavior: "smooth" }); wrap.appendChild(b); }; mk("prev", "‹", -1); mk("next", "›", 1); if (!grid.dataset.arrowScroll){ grid.dataset.arrowScroll = "1"; grid.addEventListener("scroll", () => syncRowArrows(grid), { passive: true});} if (!rowArrowResizeBound){ rowArrowResizeBound = true; window.addEventListener("resize", () => { document.querySelectorAll(".swipe-wrap >.grid").forEach(syncRowArrows);});}} syncRowArrows(grid);}
-/* ---------- V3.10: Luxury Complete (Asim Jofa) ---------- */ function luxCats(){ const seen = []; PRODUCTS.filter(p => p.active !== false).forEach(p => { if (p.cat && !seen.includes(p.cat)) seen.push(p.cat); }); return seen; } function catFirstImg(cat){ const p = PRODUCTS.find(x => x.cat === cat && x.img); return p ? p.img : ""; } function luxuryTiles(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryTiles)) ? SETTINGS.luxuryTiles : []; if (saved.length) return saved; return [{ label: "Festive Wear", cat: "Festive Wear", img: "" }, { label: "Festive Luxe", cat: "Festive Luxe", img: "" }, { label: "Premium Festive Vol 1", cat: "Premium Festive Vol 1", img: "" }, { label: "Premium Festive Vol 2", cat: "Premium Festive Vol 2", img: "" }]; } function luxuryTabs(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryTabs)) ? SETTINGS.luxuryTabs : []; if (saved.length) return saved; return defaultLuxTabs(); } function renderFestive(){ const el = document.getElementById("festiveSection"); if (!el) return; if (!isLuxury()){ el.hidden = true; return; } const tiles = luxuryTiles(); if (!tiles.length){ el.hidden = true; return; } el.hidden = false; document.getElementById("festiveGrid").innerHTML = tiles.map(t => { const img = t.img || catFirstImg(t.cat); return "<button type=\"button\" class=\"festive-tile\" data-festive-cat=\"" + esc(t.cat) + "\" data-festive-label=\"" + esc(t.label) + "\">" + (img ? "<img src=\"" + safeUrl(img) + "\" alt=\"" + esc(t.label) + "\" loading=\"lazy\">" : "") + "<span>" + esc(t.label) + "</span></button>"; }).join(""); document.querySelectorAll("#festiveGrid [data-festive-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.festiveCat, label: b.dataset.festiveLabel, maxPrice: null })); } let luxTabState = { unstitched: 0, rtw: 0}; function renderTabSection(secId, tabsId, gridId, tabs, stateKey){ const el = document.getElementById(secId); if (!el) return; if (!isLuxury()){ el.hidden = true; return;} if (!tabs.length){ el.hidden = true; return;} el.hidden = false; if (luxTabState[stateKey] >= tabs.length) luxTabState[stateKey] = 0; document.getElementById(tabsId).innerHTML = tabs.map((t, i) => `<button type="button" class="lux-tab${i === luxTabState[stateKey]? " on": ""}" data-luxtab="${i}">${esc(t.label)}</button>`).join(""); const tab = tabs[luxTabState[stateKey]]; const list = PRODUCTS.filter(p => p.active!== false && (!tab.cat || p.cat === tab.cat)); renderInto(gridId, list); appendViewAll(gridId, tab.label.toUpperCase() + " - " + (stateKey === "rtw" ? "PRET" : "UNSTITCHED"), tab.cat); ensureSwipeWrap(document.getElementById(gridId)); $$("#" + tabsId + " [data-luxtab]").forEach(b => b.onclick = () => { luxTabState[stateKey] = +b.dataset.luxtab; renderTabSection(secId, tabsId, gridId, tabs, stateKey);});} function renderUnstitchedTabs(){ renderTabSection("unstitchedSection", "unstitchedTabs", "unstitchedGrid", luxuryTabs(), "unstitched");} function renderRtwTabs(){ renderTabSection("rtwSection", "rtwTabs", "rtwGrid", luxuryRtwTabs(), "rtw");} /* V3.11: VIEW ALL tile (Luxury) — row ke end par "VIEW ALL IN {GROUP}". */ function viewAllTile(label, cat){ const n = (!cat || cat === "All")? PRODUCTS.filter(p => p.active!== false).length: PRODUCTS.filter(p => p.active!== false && p.cat === cat).length; return `<button type="button" class="view-all-tile" data-viewall-cat="${esc(cat || "All")}" data-viewall-label="${esc(label)}"><span>VIEW ALL IN</span><strong>${esc(label)}</strong><small>${n} Products →</small></button>`;} function appendViewAll(gridId, label, cat){ const grid = document.getElementById(gridId); if (!grid) return; grid.insertAdjacentHTML("beforeend", viewAllTile(label, cat)); grid.querySelectorAll("[data-viewall-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.viewallCat, label: b.dataset.viewallLabel, maxPrice: null}));} /* V3.11: Luxury tab defaults — pehle Luxury / Daily Wear / Embroidered naam wali categories, phir baaqi categories (tab label hamesha Asim Jofa jaisa). */ function defaultLuxTabs(){ const cats = luxCats(); const out = []; [["Luxury", /luxury/i], ["Daily Wear", /daily/i], ["Embroidered", /embroider/i]].forEach(([label, re]) => { const c = cats.find(x => re.test(x)); out.push({ label, cat: c || label }); }); return out.slice(0, 3); } function defaultLuxRtwTabs(){ const cats = luxCats(); const out = []; [["Luxury", /luxury/i], ["Daily Wear", /daily/i], ["Embroidered", /embroider/i]].forEach(([label, re]) => { const c = cats.find(x => /pret|stitched/i.test(x) && re.test(x)) || cats.find(x => /pret|stitched/i.test(x)); out.push({ label, cat: c || (label + " Pret") }); }); return out.slice(0, 3); } function luxuryRtwTabs(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryRtwTabs))? SETTINGS.luxuryRtwTabs: []; if (saved.length) return saved; return defaultLuxRtwTabs();} /* V3.11: Editorial slider (Asim Jofa fabric banners — Silk, Cambric...) — dots + 4s auto-rotate. Banners: admin list, warna purana single banner, warna hero slides. */ let editorialTimer = null, editorialIdx = 0; function luxuryBanners(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryBanners))? SETTINGS.luxuryBanners.filter(x => x && String(x.img || "").trim()): []; if (saved.length) return saved; const single = (SETTINGS && SETTINGS.luxuryBanner && typeof SETTINGS.luxuryBanner === "object")? SETTINGS.luxuryBanner: {}; if (String(single.img || "").trim()) return [{ img: single.img, eyebrow: single.eyebrow || "", title: single.title || "", button: single.button || "", cat: single.cat || ""}]; return []; } /* ROUND 4 (§15): editorial finger swipe. #editorialBanner single-img rotator hai — finger swipe ka koi handler nahi tha, sirf dots + 4s auto. touch-action:pan-y (CSS C-S1) se horizontal drag JS ko milta hai. Drag ke dauran timer pause (clearInterval). NOTE: pointerup par renderEditorial() SIRF tab call hota hai jab swipe hua ho (|dx|>50) — tap par re-render innerHTML badal dega aur dot/img ka click swallow ho jayega; tap par sirf timer restart hota hai, DOM nahi badalta. */ function bindEditorialSwipe(){ const ban = document.getElementById("editorialBanner"); if (!ban || ban.dataset.edSwipe) return; ban.dataset.edSwipe = "1"; let down = false, startX = 0, moved = false; const restartTimer = () => { const b = luxuryBanners(); if (b.length > 1 && !editorialTimer) editorialTimer = setInterval(() => { editorialIdx = (editorialIdx + 1) % b.length; renderEditorial(); }, 4000); }; ban.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; if (editorialTimer){ clearInterval(editorialTimer); editorialTimer = null;}}); ban.addEventListener("pointermove", e => { if (!down) return; if (Math.abs(e.clientX - startX) > 4){ if (!moved){ moved = true; try { ban.setPointerCapture(e.pointerId);} catch (err) {}}}}); ban.addEventListener("pointerup", e => { if (!down) return; down = false; const dx = e.clientX - startX; if (Math.abs(dx) > 50){ const b = luxuryBanners(); if (b.length > 1) editorialIdx = (editorialIdx + (dx < 0 ? 1 : -1) + b.length) % b.length; renderEditorial(); } else restartTimer(); }); ban.addEventListener("pointercancel", () => { down = false; restartTimer(); }); ban.addEventListener("click", e => { if (moved){ e.preventDefault(); e.stopPropagation(); moved = false; } }, true); } function renderEditorial(){ const el = document.getElementById("editorialSection"); if (!el) return; if (editorialTimer){ clearInterval(editorialTimer); editorialTimer = null;} if (!isLuxury()){ el.hidden = true; return;} const banners = luxuryBanners(); if (!banners.length){ el.hidden = true; return;} el.hidden = false; if (editorialIdx >= banners.length) editorialIdx = 0; const b = banners[editorialIdx]; const cat = String(b.cat || "").trim() || "All"; const eb = String(b.eyebrow || "").trim(); const ti = String(b.title || "").trim(); const bt = String(b.button || "").trim(); document.getElementById("editorialBanner").innerHTML = `<img src="${safeUrl(b.img)}" alt="${esc(String(b.alt || b.title || ""))}" loading="lazy" data-ed-cat="${esc(cat)}">${(eb || ti || bt) ? `<div class="editorial-overlay">${eb ? `<p class="editorial-eyebrow">${esc(eb)}</p>` : ""}${ti ? `<h3>${esc(ti)}</h3>` : ""}${bt ? `<button type="button" class="ed-btn" data-ed-btn="${esc(cat)}">${esc(bt)}</button>` : ""}</div>` : ""}<div class="editorial-dots">${banners.map((_, i) => `<button type="button" data-ed-dot="${i}" class="${i === editorialIdx? "on": ""}" aria-label="Banner ${i + 1}"></button>`).join("")}</div>`; const imgEl = document.querySelector("#editorialBanner img"); if (imgEl) imgEl.onclick = () => setFilter({ cat: imgEl.dataset.edCat, label: imgEl.dataset.edCat === "All"? "All Products": imgEl.dataset.edCat, maxPrice: null}); const btnEl = document.querySelector("#editorialBanner [data-ed-btn]"); if (btnEl) btnEl.onclick = () => setFilter({ cat: btnEl.dataset.edBtn, label: btnEl.dataset.edBtn === "All"? "All Products": btnEl.dataset.edBtn, maxPrice: null}); $$("#editorialBanner [data-ed-dot]").forEach(d => d.onclick = () => { editorialIdx = +d.dataset.edDot; renderEditorial();}); bindEditorialSwipe(); if (banners.length > 1) editorialTimer = setInterval(() => { editorialIdx = (editorialIdx + 1) % banners.length; renderEditorial();}, 4000);} function luxSizeOptions(){ const set = new Set(); PRODUCTS.forEach(p => (productOptions(p).sizes || []).forEach(s => set.add(s))); return [...set]; } /* V3.11: Spotted — Instagram post jaisa card (avatar, @username, caption, video, like/share, Shop Now) + Visit Instagram button. Sirf Luxury. */ function renderReelsLuxury(list, handle){ const follow = document.getElementById("reelsFollow"); if (follow) follow.innerHTML = ""; const visit = document.getElementById("reelsVisit"); if (visit) visit.innerHTML = handle? `<a class="btn lux-visit-ig" href="https://instagram.com/${encodeURIComponent(handle)}" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.5" fill="currentColor"/></svg> Visit Instagram</a>`: ""; document.getElementById("reelsRow").innerHTML = list.map(r => { const v = String(r.video || "").trim(); const user = String(r.user || "").trim() || handle || "instagram"; const ava = String(r.avatar || "").trim() ? `<img class="ig-ava" src="${safeUrl(r.avatar)}" alt="">` : `<span class="ig-ava-txt">${esc((user || "A")[0].toUpperCase())}</span>`; const media = /\.mp4(\?|$)/i.test(v) ? `<video src="${safeUrl(v)}" poster="${safeUrl(r.poster || "")}" muted loop playsinline preload="metadata"></video>` : `<a href="${safeUrl(v) || "#"}" target="_blank" rel="noopener"><img src="${imgSrc(r.poster || "")}" alt="${esc(r.title || "")}" loading="lazy" width="800" height="800"></a>`; return `<article class="reel-card ig"><div class="ig-head">${ava}<div><strong>@${esc(user)}</strong><span>${esc(r.title || "")}</span></div></div><div class="ig-media">${media}</div><div class="ig-foot"><button type="button" class="ig-like" data-ig-like aria-label="Like"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></button><a class="ig-act" href="${safeUrl(v) || "#"}" target="_blank" rel="noopener" aria-label="Comment"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></a><button type="button" class="ig-act" data-ig-share="${esc(v)}" aria-label="Share"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button><a class="ig-shop" href="${safeUrl(v) || "#"}" target="_blank" rel="noopener">Shop Now</a></div></article>`; }).join(""); document.querySelectorAll("#reelsRow video").forEach(v => { try { const pr = v.play(); if (pr) pr.catch(() => {});} catch (e) {}}); $$("#reelsRow [data-ig-like]").forEach(b => b.onclick = () => b.classList.toggle("liked")); $$("#reelsRow [data-ig-share]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.igShare); toast("Reel link copy ho gaya");} catch (e) { toast(b.dataset.igShare);}}); bindReelsDrag();} /* ROUND 4 (§15): unified pointer-drag for swipe rows — B4 generalised. R8 (§14) ne #newGrid/#unstitchedGrid/#rtwGrid/#reelsRow par touch-action:pan-y lagaya: browser horizontal touch scroll nahi karta, drag JS ko milta hai. B4 sirf mouse handle karta tha (touch skip) — is liye finger swipe dead thi. Ye binder SAB pointer types (touch + mouse + pen) handle karta hai; vertical drag par browser pointercancel bhejta hai aur page scroll karta hai (R8 intact). scroll-snap-type:x mandatory release par nearest card par snap karta hai. */ function bindRowDrag(row){ if (!row || row.dataset.dragBound) return; row.dataset.dragBound = "1"; let down = false, startX = 0, startLeft = 0, moved = false; row.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; startLeft = row.scrollLeft; row.classList.add("dragging");}); row.addEventListener("pointermove", e => { if (!down) return; const dx = e.clientX - startX; if (Math.abs(dx) > 4){ if (!moved){ moved = true; try { row.setPointerCapture(e.pointerId);} catch (err) {}} row.scrollLeft = startLeft - dx;}}); const endDrag = () => { down = false; row.classList.remove("dragging"); }; row.addEventListener("pointerup", endDrag); row.addEventListener("pointercancel", endDrag); row.addEventListener("click", e => { if (moved){ e.preventDefault(); e.stopPropagation(); moved = false; } }, true); } /* V3.12 FIX B4: Spotted row is overflow-x:auto, so touch swipe works — but a mouse drag does nothing on a plain scroll container, and there are no arrows, so reels 2–4 are unreachable at desktop. Pointer-drag scrolling for mouse (touch pointers skip, keeping native touch scrolling). A drag swallows the click that follows it so a dragged reel does not navigate. */ /* V3.12 FIX B4 (ROUND 4 §15 — comment corrected): Spotted row overflow-x:auto hai, lekin R8 (§14) ne is par touch-action:pan-y lagaya — browser horizontal touch scroll NAHI karta, is liye "touch swipe works" wali baat ab ghalat hai. B4 ka mouse-only drag bhi touch skip karta tha. Ab unified bindRowDrag (touch + mouse) + setupTrackAutoSlide (4s auto, touch/hover par pause) — dono isi function se. */ function bindReelsDrag(){ const row = document.getElementById("reelsRow"); if (!row) return; bindRowDrag(row); setupTrackAutoSlide(row, null, null); } /* V3.11: Trending Products — Asim Jofa jaisa grid + toolbar (collection dropdown, pause, sort, filter). Sirf Luxury; baaqi themes carousel. */ let trendCat = "All", trendSort = "newest", trendOffset = 0, trendPaused = false, trendTimer = null; function trendPool(){ let pool = PRODUCTS.filter(p => p.active!== false); if (trendCat!== "All") pool = pool.filter(p => p.cat === trendCat); /* V3.12 FIX F4: Filters sheet state must apply to the Trending pool too — previously trendPool ignored every lux filter, so APPLY could never change the visible grid. Same conditions as currentList(). */ if (luxMinPrice!== null) pool = pool.filter(p => Number(p.price) >= luxMinPrice); if (luxMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= luxMaxPrice); if (luxOnSale) pool = pool.filter(p => effectivePct(p) > 0); if (luxInStock) pool = pool.filter(p => p.stock!== "out"); if (luxSize) pool = pool.filter(p => (productOptions(p).sizes || []).includes(luxSize)); if (luxCat) pool = pool.filter(p => p.cat === luxCat); if (luxFabric) pool = pool.filter(p => String(p.fabric || "").trim() === luxFabric); if (luxPcs) pool = pool.filter(p => pcsOf(p) === luxPcs); if (trendSort === "newest") pool = [...pool].sort((a,b) => b.id - a.id); else if (trendSort === "price-low") pool = [...pool].sort((a,b) => a.price - b.price); else if (trendSort === "price-high") pool = [...pool].sort((a,b) => b.price - a.price); else if (trendSort === "rating") pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a)); else pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a) || reviewsOf(b) - reviewsOf(a)); return pool;} function renderTrending(){ const el = document.getElementById("hotSection"); if (!el) return; if (!isLuxury()) return; const customHot = SETTINGS.sectionText && SETTINGS.sectionText.hot && String(SETTINGS.sectionText.hot.title || "").trim(); if (!customHot){ const ti = el.querySelector(".section-title"); if (ti) ti.textContent = "Trending Products"; } const tb = document.getElementById("trendToolbar"); if (tb) tb.hidden = false; const catBtn = document.getElementById("trendCatBtn"); if (catBtn) catBtn.innerHTML = esc(trendCat === "All" ? "All Collections" : trendCat) + '<svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>'; const catMenu = document.getElementById("trendCatMenu"); if (catMenu){ const cats = ["All", ...luxCats()]; catMenu.innerHTML = cats.map(c => `<button type="button" data-trendcat="${esc(c)}">${c === "All" ? "All Collections" : esc(c)}</button>`).join(""); catMenu.querySelectorAll("[data-trendcat]").forEach(b => b.onclick = () => { trendCat = b.dataset.trendcat; trendOffset = 0; catMenu.hidden = true; renderTrending(); }); } const sortBtn = document.getElementById("trendSortBtn"); if (sortBtn){ const labels = { newest: "Newest", "price-low": "Price: Low to High", "price-high": "Price: High to Low", popular: "Most Popular" }; sortBtn.innerHTML = "Sort: " + esc(labels[trendSort] || "Newest") + '<svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>'; } const pool = trendPool(); renderInto("hotTrack", secTotal("hot", 0) ? pool.slice(0, secTotal("hot", 0)) : pool); const pb = document.getElementById("trendPause"); if (pb) pb.textContent = trendPaused ? "▶" : "⏸"; if (trendTimer){ clearInterval(trendTimer); trendTimer = null; } } /* V3.12 FIX (collection pages): Luxury tile / VIEW ALL clicks open a dedicated collection page instead of filtering the hidden All Products grid. The page reads its title/subtitle from settings.collectionPages (admin Content tab), defaulting to the collection's name + product count. */ let collCat = "All", collLabel = "All Products", collMaxPrice = null, collSort = "newest", collCats = null; function collTitleOf(label){ const s = String(label || "").trim(); if (s && s === s.toUpperCase()) return s.toLowerCase().split(" ").map(w => w? w[0].toUpperCase() + w.slice(1): w).join(" "); return s;} function collPageText(cat, label){ const rows = (SETTINGS && Array.isArray(SETTINGS.collectionPages))? SETTINGS.collectionPages: []; const row = rows.find(x => String(x.cat || "").trim().toLowerCase() === String(cat || "").trim().toLowerCase()); const title = row && String(row.title || "").trim()? row.title.trim(): collTitleOf(label); return { title, subtitle: row && String(row.subtitle || "").trim()? row.subtitle.trim(): "", img: row && String(row.img || "").trim()? row.img.trim(): ""};} function collPool(){ let pool = PRODUCTS.filter(p => p.active!== false); if (collCats && collCats.length) pool = pool.filter(p => collCats.includes(p.cat)); else if (collCat!== "All") pool = pool.filter(p => p.cat === collCat); if (collMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= collMaxPrice); /* Filters sheet state — same conditions as currentList()/trendPool(). */ if (luxMinPrice!== null) pool = pool.filter(p => Number(p.price) >= luxMinPrice); if (luxMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= luxMaxPrice); if (luxOnSale) pool = pool.filter(p => effectivePct(p) > 0); if (luxInStock) pool = pool.filter(p => p.stock!== "out"); if (luxSize) pool = pool.filter(p => (productOptions(p).sizes || []).includes(luxSize)); if (luxCat) pool = pool.filter(p => p.cat === luxCat); if (luxFabric) pool = pool.filter(p => String(p.fabric || "").trim() === luxFabric); if (luxPcs) pool = pool.filter(p => pcsOf(p) === luxPcs); if (collSort === "price-low") pool = [...pool].sort((a,b) => a.price - b.price); else if (collSort === "price-high") pool = [...pool].sort((a,b) => b.price - a.price); else if (collSort === "popular") pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a) || reviewsOf(b) - reviewsOf(a)); else pool = [...pool].sort((a,b) => b.id - a.id); return pool;} function renderCollection(){ const pool = collPool(); const t = collPageText(collCat, collLabel); const ti = document.getElementById("collTitle"); if (ti) ti.textContent = t.title; const sub = document.getElementById("collSub"); if (sub) sub.textContent = t.subtitle || (pool.length + (pool.length === 1? " Product": " Products")); const im = document.getElementById("collImg"); if (im){ if (t.img){ im.src = safeUrl(t.img); im.hidden = false; } else { im.hidden = true; im.removeAttribute("src"); } } const sel = document.getElementById("collSort"); if (sel) sel.value = collSort; renderInto("collectionGrid", pool); if (!pool.length){ const g = document.getElementById("collectionGrid"); if (g) g.innerHTML = `<p class="hint" style="grid-column:1/-1;text-align:center;padding:24px 0">Is collection mein abhi koi product nahi.</p>`;}} function openCollection({ cat = "All", label = "All Products", maxPrice = null, sort, cats} = {}){ collCat = cat; collLabel = label; collMaxPrice = maxPrice; collCats = (cats && cats.length)? cats.slice(): null; /* R9 (§14): bottom-nav group pages — Unstitched = Unstitched tab collections (luxuryTabs: Luxury / Daily Wear / Embroidered), Stitched = RTW/Pret tab collections (luxuryRtwTabs: Luxury Pret / Daily Wear Pret / Embroidered Pret). openCollection ka `cats` array (collCats) ek se zyada categories ka pool banata hai; single-cat pages (tiles / VIEW ALL) pehle jaisi hi hain. */ if (sort && ["newest", "price-low", "price-high", "popular"].includes(sort)) collSort = sort; renderCollection(); showPage("collectionPage");}
+/* ---------- V3.10: Luxury Complete (Asim Jofa) ---------- */ function luxCats(){ const seen = []; PRODUCTS.filter(p => p.active !== false).forEach(p => { if (p.cat && !seen.includes(p.cat)) seen.push(p.cat); }); return seen; } function catFirstImg(cat){ const p = PRODUCTS.find(x => x.cat === cat && x.img); return p ? p.img : ""; } function luxuryTiles(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryTiles)) ? SETTINGS.luxuryTiles : []; if (saved.length) return saved; return [{ label: "Festive Wear", cat: "Festive Wear", img: "" }, { label: "Festive Luxe", cat: "Festive Luxe", img: "" }, { label: "Premium Festive Vol 1", cat: "Premium Festive Vol 1", img: "" }, { label: "Premium Festive Vol 2", cat: "Premium Festive Vol 2", img: "" }]; } function luxuryTabs(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryTabs)) ? SETTINGS.luxuryTabs : []; if (saved.length) return saved; return defaultLuxTabs(); } function renderFestive(){ const el = document.getElementById("festiveSection"); if (!el) return; if (!isLuxury()){ el.hidden = true; return; } const tiles = luxuryTiles(); if (!tiles.length){ el.hidden = true; return; } el.hidden = false; document.getElementById("festiveGrid").innerHTML = tiles.map(t => { const img = t.img || catFirstImg(t.cat); return "<button type=\"button\" class=\"festive-tile\" data-festive-cat=\"" + esc(t.cat) + "\" data-festive-label=\"" + esc(t.label) + "\">" + (img ? "<img src=\"" + safeUrl(img) + "\" alt=\"" + esc(t.label) + "\" width=\"800\" height=\"1000\" loading=\"lazy\" decoding=\"async\">" : "") + "<span>" + esc(t.label) + "</span></button>"; }).join(""); document.querySelectorAll("#festiveGrid [data-festive-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.festiveCat, label: b.dataset.festiveLabel, maxPrice: null })); } let luxTabState = { unstitched: 0, rtw: 0}; function renderTabSection(secId, tabsId, gridId, tabs, stateKey){ const el = document.getElementById(secId); if (!el) return; if (!isLuxury()){ el.hidden = true; return;} if (!tabs.length){ el.hidden = true; return;} el.hidden = false; if (luxTabState[stateKey] >= tabs.length) luxTabState[stateKey] = 0; document.getElementById(tabsId).innerHTML = tabs.map((t, i) => `<button type="button" class="lux-tab${i === luxTabState[stateKey]? " on": ""}" data-luxtab="${i}">${esc(t.label)}</button>`).join(""); const tab = tabs[luxTabState[stateKey]]; const list = PRODUCTS.filter(p => p.active!== false && (!tab.cat || p.cat === tab.cat)); renderInto(gridId, list); appendViewAll(gridId, tab.label.toUpperCase() + " - " + (stateKey === "rtw" ? "PRET" : "UNSTITCHED"), tab.cat); ensureSwipeWrap(document.getElementById(gridId)); $$("#" + tabsId + " [data-luxtab]").forEach(b => b.onclick = () => { luxTabState[stateKey] = +b.dataset.luxtab; renderTabSection(secId, tabsId, gridId, tabs, stateKey);});} function renderUnstitchedTabs(){ renderTabSection("unstitchedSection", "unstitchedTabs", "unstitchedGrid", luxuryTabs(), "unstitched");} function renderRtwTabs(){ renderTabSection("rtwSection", "rtwTabs", "rtwGrid", luxuryRtwTabs(), "rtw");} /* V3.11: VIEW ALL tile (Luxury) — row ke end par "VIEW ALL IN {GROUP}". */ function viewAllTile(label, cat){ const n = (!cat || cat === "All")? PRODUCTS.filter(p => p.active!== false).length: PRODUCTS.filter(p => p.active!== false && p.cat === cat).length; return `<button type="button" class="view-all-tile" data-viewall-cat="${esc(cat || "All")}" data-viewall-label="${esc(label)}"><span>VIEW ALL IN</span><strong>${esc(label)}</strong><small>${n} Products →</small></button>`;} function appendViewAll(gridId, label, cat){ const grid = document.getElementById(gridId); if (!grid) return; grid.insertAdjacentHTML("beforeend", viewAllTile(label, cat)); grid.querySelectorAll("[data-viewall-cat]").forEach(b => b.onclick = () => setFilter({ cat: b.dataset.viewallCat, label: b.dataset.viewallLabel, maxPrice: null}));} /* V3.11: Luxury tab defaults — pehle Luxury / Daily Wear / Embroidered naam wali categories, phir baaqi categories (tab label hamesha Asim Jofa jaisa). */ function defaultLuxTabs(){ const cats = luxCats(); const out = []; [["Luxury", /luxury/i], ["Daily Wear", /daily/i], ["Embroidered", /embroider/i]].forEach(([label, re]) => { const c = cats.find(x => re.test(x)); out.push({ label, cat: c || label }); }); return out.slice(0, 3); } function defaultLuxRtwTabs(){ const cats = luxCats(); const out = []; [["Luxury", /luxury/i], ["Daily Wear", /daily/i], ["Embroidered", /embroider/i]].forEach(([label, re]) => { const c = cats.find(x => /pret|stitched/i.test(x) && re.test(x)) || cats.find(x => /pret|stitched/i.test(x)); out.push({ label, cat: c || (label + " Pret") }); }); return out.slice(0, 3); } function luxuryRtwTabs(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryRtwTabs))? SETTINGS.luxuryRtwTabs: []; if (saved.length) return saved; return defaultLuxRtwTabs();} /* V3.11: Editorial slider (Asim Jofa fabric banners — Silk, Cambric...) — dots + 4s auto-rotate. Banners: admin list, warna purana single banner, warna hero slides. */ let editorialTimer = null, editorialIdx = 0; function luxuryBanners(){ const saved = (SETTINGS && Array.isArray(SETTINGS.luxuryBanners))? SETTINGS.luxuryBanners.filter(x => x && String(x.img || "").trim()): []; if (saved.length) return saved; const single = (SETTINGS && SETTINGS.luxuryBanner && typeof SETTINGS.luxuryBanner === "object")? SETTINGS.luxuryBanner: {}; if (String(single.img || "").trim()) return [{ img: single.img, eyebrow: single.eyebrow || "", title: single.title || "", button: single.button || "", cat: single.cat || ""}]; return []; } /* ROUND 4 (§15): editorial finger swipe. #editorialBanner single-img rotator hai — finger swipe ka koi handler nahi tha, sirf dots + 4s auto. touch-action:pan-y (CSS C-S1) se horizontal drag JS ko milta hai. Drag ke dauran timer pause (clearInterval). NOTE: pointerup par renderEditorial() SIRF tab call hota hai jab swipe hua ho (|dx|>50) — tap par re-render innerHTML badal dega aur dot/img ka click swallow ho jayega; tap par sirf timer restart hota hai, DOM nahi badalta. */ function bindEditorialSwipe(){ const ban = document.getElementById("editorialBanner"); if (!ban || ban.dataset.edSwipe) return; ban.dataset.edSwipe = "1"; let down = false, startX = 0, moved = false; const restartTimer = () => { const b = luxuryBanners(); if (b.length > 1 && !editorialTimer) editorialTimer = setInterval(() => { editorialIdx = (editorialIdx + 1) % b.length; renderEditorial(); }, 4000); }; ban.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; if (editorialTimer){ clearInterval(editorialTimer); editorialTimer = null;}}); ban.addEventListener("pointermove", e => { if (!down) return; if (Math.abs(e.clientX - startX) > 4){ if (!moved){ moved = true; try { ban.setPointerCapture(e.pointerId);} catch (err) {}}}}); ban.addEventListener("pointerup", e => { if (!down) return; down = false; const dx = e.clientX - startX; if (Math.abs(dx) > 50){ const b = luxuryBanners(); if (b.length > 1) editorialIdx = (editorialIdx + (dx < 0 ? 1 : -1) + b.length) % b.length; renderEditorial(); } else restartTimer(); }); ban.addEventListener("pointercancel", () => { down = false; restartTimer(); }); ban.addEventListener("click", e => { if (moved){ e.preventDefault(); e.stopPropagation(); moved = false; } }, true); } function renderEditorial(){ const el = document.getElementById("editorialSection"); if (!el) return; if (editorialTimer){ clearInterval(editorialTimer); editorialTimer = null;} if (!isLuxury()){ el.hidden = true; return;} const banners = luxuryBanners(); if (!banners.length){ el.hidden = true; return;} el.hidden = false; if (editorialIdx >= banners.length) editorialIdx = 0; const b = banners[editorialIdx]; const cat = String(b.cat || "").trim() || "All"; const eb = String(b.eyebrow || "").trim(); const ti = String(b.title || "").trim(); const bt = String(b.button || "").trim(); document.getElementById("editorialBanner").innerHTML = `<img src="${safeUrl(b.img)}" alt="${esc(String(b.alt || b.title || ""))}" loading="lazy" data-ed-cat="${esc(cat)}">${(eb || ti || bt) ? `<div class="editorial-overlay">${eb ? `<p class="editorial-eyebrow">${esc(eb)}</p>` : ""}${ti ? `<h3>${esc(ti)}</h3>` : ""}${bt ? `<button type="button" class="ed-btn" data-ed-btn="${esc(cat)}">${esc(bt)}</button>` : ""}</div>` : ""}<div class="editorial-dots">${banners.map((_, i) => `<button type="button" data-ed-dot="${i}" class="${i === editorialIdx? "on": ""}" aria-label="Banner ${i + 1}"></button>`).join("")}</div>`; const imgEl = document.querySelector("#editorialBanner img"); if (imgEl) imgEl.onclick = () => setFilter({ cat: imgEl.dataset.edCat, label: imgEl.dataset.edCat === "All"? "All Products": imgEl.dataset.edCat, maxPrice: null}); const btnEl = document.querySelector("#editorialBanner [data-ed-btn]"); if (btnEl) btnEl.onclick = () => setFilter({ cat: btnEl.dataset.edBtn, label: btnEl.dataset.edBtn === "All"? "All Products": btnEl.dataset.edBtn, maxPrice: null}); $$("#editorialBanner [data-ed-dot]").forEach(d => d.onclick = () => { editorialIdx = +d.dataset.edDot; renderEditorial();}); bindEditorialSwipe(); if (banners.length > 1) editorialTimer = setInterval(() => { editorialIdx = (editorialIdx + 1) % banners.length; renderEditorial();}, 4000);} function luxSizeOptions(){ const set = new Set(); PRODUCTS.forEach(p => (productOptions(p).sizes || []).forEach(s => set.add(s))); return [...set]; } /* V3.11: Spotted — Instagram post jaisa card (avatar, @username, caption, video, like/share, Shop Now) + Visit Instagram button. Sirf Luxury. */ function renderReelsLuxury(list, handle){ const follow = document.getElementById("reelsFollow"); if (follow) follow.innerHTML = ""; const visit = document.getElementById("reelsVisit"); if (visit) visit.innerHTML = handle? `<a class="btn lux-visit-ig" href="https://instagram.com/${encodeURIComponent(handle)}" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.5" fill="currentColor"/></svg> Visit Instagram</a>`: ""; document.getElementById("reelsRow").innerHTML = list.map(r => { const v = String(r.video || "").trim(); const user = String(r.user || "").trim() || handle || "instagram"; const ava = String(r.avatar || "").trim() ? `<img class="ig-ava" src="${safeUrl(r.avatar)}" alt="">` : `<span class="ig-ava-txt">${esc((user || "A")[0].toUpperCase())}</span>`; const media = /\.mp4(\?|$)/i.test(v) ? `<video src="${safeUrl(v)}" poster="${safeUrl(r.poster || "")}" muted loop playsinline preload="metadata"></video>` : `<a href="${safeUrl(v) || "#"}" target="_blank" rel="noopener"><img src="${imgSrc(r.poster || "")}" alt="${esc(r.title || "")}" loading="lazy" width="800" height="800"></a>`; return `<article class="reel-card ig"><div class="ig-head">${ava}<div><strong>@${esc(user)}</strong><span>${esc(r.title || "")}</span></div></div><div class="ig-media">${media}</div><div class="ig-foot"><button type="button" class="ig-like" data-ig-like aria-label="Like"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg></button><a class="ig-act" href="${safeUrl(v) || "#"}" target="_blank" rel="noopener" aria-label="Comment"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></a><button type="button" class="ig-act" data-ig-share="${esc(v)}" aria-label="Share"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button><a class="ig-shop" href="${safeUrl(v) || "#"}" target="_blank" rel="noopener">Shop Now</a></div></article>`; }).join(""); document.querySelectorAll("#reelsRow video").forEach(v => { try { const pr = v.play(); if (pr) pr.catch(() => {});} catch (e) {}}); $$("#reelsRow [data-ig-like]").forEach(b => b.onclick = () => b.classList.toggle("liked")); $$("#reelsRow [data-ig-share]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.igShare); toast("Reel link copy ho gaya");} catch (e) { toast(b.dataset.igShare);}}); bindReelsDrag();} /* ROUND 4 (§15): unified pointer-drag for swipe rows — B4 generalised. R8 (§14) ne #newGrid/#unstitchedGrid/#rtwGrid/#reelsRow par touch-action:pan-y lagaya: browser horizontal touch scroll nahi karta, drag JS ko milta hai. B4 sirf mouse handle karta tha (touch skip) — is liye finger swipe dead thi. Ye binder SAB pointer types (touch + mouse + pen) handle karta hai; vertical drag par browser pointercancel bhejta hai aur page scroll karta hai (R8 intact). scroll-snap-type:x mandatory release par nearest card par snap karta hai. */ function bindRowDrag(row){ if (!row || row.dataset.dragBound) return; row.dataset.dragBound = "1"; let down = false, startX = 0, startLeft = 0, moved = false; row.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; startLeft = row.scrollLeft; row.classList.add("dragging");}); row.addEventListener("pointermove", e => { if (!down) return; const dx = e.clientX - startX; if (Math.abs(dx) > 4){ if (!moved){ moved = true; try { row.setPointerCapture(e.pointerId);} catch (err) {}} row.scrollLeft = startLeft - dx;}}); const endDrag = () => { down = false; row.classList.remove("dragging"); }; row.addEventListener("pointerup", endDrag); row.addEventListener("pointercancel", endDrag); row.addEventListener("click", e => { if (moved){ e.preventDefault(); e.stopPropagation(); moved = false; } }, true); } /* V3.12 FIX B4: Spotted row is overflow-x:auto, so touch swipe works — but a mouse drag does nothing on a plain scroll container, and there are no arrows, so reels 2–4 are unreachable at desktop. Pointer-drag scrolling for mouse (touch pointers skip, keeping native touch scrolling). A drag swallows the click that follows it so a dragged reel does not navigate. */ /* V3.12 FIX B4 (ROUND 4 §15 — comment corrected): Spotted row overflow-x:auto hai, lekin R8 (§14) ne is par touch-action:pan-y lagaya — browser horizontal touch scroll NAHI karta, is liye "touch swipe works" wali baat ab ghalat hai. B4 ka mouse-only drag bhi touch skip karta tha. Ab unified bindRowDrag (touch + mouse) + setupTrackAutoSlide (4s auto, touch/hover par pause) — dono isi function se. */ function bindReelsDrag(){ const row = document.getElementById("reelsRow"); if (!row) return; bindRowDrag(row); setupTrackAutoSlide(row, null, null); } /* V3.11: Trending Products — Asim Jofa jaisa grid + toolbar (collection dropdown, pause, sort, filter). Sirf Luxury; baaqi themes carousel. */ let trendCat = "All", trendSort = "newest", trendOffset = 0, trendPaused = false, trendTimer = null; function trendPool(){ let pool = PRODUCTS.filter(p => p.active!== false); if (trendCat!== "All") pool = pool.filter(p => p.cat === trendCat); /* V3.12 FIX F4: Filters sheet state must apply to the Trending pool too — previously trendPool ignored every lux filter, so APPLY could never change the visible grid. Same conditions as currentList(). */ if (luxMinPrice!== null) pool = pool.filter(p => Number(p.price) >= luxMinPrice); if (luxMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= luxMaxPrice); if (luxOnSale) pool = pool.filter(p => effectivePct(p) > 0); if (luxInStock) pool = pool.filter(p => p.stock!== "out"); if (luxSize) pool = pool.filter(p => (productOptions(p).sizes || []).includes(luxSize)); if (luxCat) pool = pool.filter(p => p.cat === luxCat); if (luxFabric) pool = pool.filter(p => String(p.fabric || "").trim() === luxFabric); if (luxPcs) pool = pool.filter(p => pcsOf(p) === luxPcs); if (trendSort === "newest") pool = [...pool].sort((a,b) => b.id - a.id); else if (trendSort === "price-low") pool = [...pool].sort((a,b) => a.price - b.price); else if (trendSort === "price-high") pool = [...pool].sort((a,b) => b.price - a.price); else if (trendSort === "rating") pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a)); else pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a) || reviewsOf(b) - reviewsOf(a)); return pool;} function renderTrending(){ const el = document.getElementById("hotSection"); if (!el) return; if (!isLuxury()) return; const customHot = SETTINGS.sectionText && SETTINGS.sectionText.hot && String(SETTINGS.sectionText.hot.title || "").trim(); if (!customHot){ const ti = el.querySelector(".section-title"); if (ti) ti.textContent = "Trending Products"; } const tb = document.getElementById("trendToolbar"); if (tb) tb.hidden = false; const catBtn = document.getElementById("trendCatBtn"); if (catBtn) catBtn.innerHTML = esc(trendCat === "All" ? "All Collections" : trendCat) + '<svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>'; const catMenu = document.getElementById("trendCatMenu"); if (catMenu){ const cats = ["All", ...luxCats()]; catMenu.innerHTML = cats.map(c => `<button type="button" data-trendcat="${esc(c)}">${c === "All" ? "All Collections" : esc(c)}</button>`).join(""); catMenu.querySelectorAll("[data-trendcat]").forEach(b => b.onclick = () => { trendCat = b.dataset.trendcat; trendOffset = 0; catMenu.hidden = true; renderTrending(); }); } const sortBtn = document.getElementById("trendSortBtn"); if (sortBtn){ const labels = { newest: "Newest", "price-low": "Price: Low to High", "price-high": "Price: High to Low", popular: "Most Popular" }; sortBtn.innerHTML = "Sort: " + esc(labels[trendSort] || "Newest") + '<svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>'; } const pool = trendPool(); renderInto("hotTrack", secTotal("hot", 0) ? pool.slice(0, secTotal("hot", 0)) : pool); const pb = document.getElementById("trendPause"); if (pb) pb.textContent = trendPaused ? "▶" : "⏸"; if (trendTimer){ clearInterval(trendTimer); trendTimer = null; } } /* V3.12 FIX (collection pages): Luxury tile / VIEW ALL clicks open a dedicated collection page instead of filtering the hidden All Products grid. The page reads its title/subtitle from settings.collectionPages (admin Content tab), defaulting to the collection's name + product count. */ let collCat = "All", collLabel = "All Products", collMaxPrice = null, collSort = "newest", collCats = null; function collTitleOf(label){ const s = String(label || "").trim(); if (s && s === s.toUpperCase()) return s.toLowerCase().split(" ").map(w => w? w[0].toUpperCase() + w.slice(1): w).join(" "); return s;} function collPageText(cat, label){ const rows = (SETTINGS && Array.isArray(SETTINGS.collectionPages))? SETTINGS.collectionPages: []; const row = rows.find(x => String(x.cat || "").trim().toLowerCase() === String(cat || "").trim().toLowerCase()); const title = row && String(row.title || "").trim()? row.title.trim(): collTitleOf(label); return { title, subtitle: row && String(row.subtitle || "").trim()? row.subtitle.trim(): "", img: row && String(row.img || "").trim()? row.img.trim(): ""};} function collPool(){ let pool = PRODUCTS.filter(p => p.active!== false); if (collCats && collCats.length) pool = pool.filter(p => collCats.includes(p.cat)); else if (collCat!== "All") pool = pool.filter(p => p.cat === collCat); if (collMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= collMaxPrice); /* Filters sheet state — same conditions as currentList()/trendPool(). */ if (luxMinPrice!== null) pool = pool.filter(p => Number(p.price) >= luxMinPrice); if (luxMaxPrice!== null) pool = pool.filter(p => Number(p.price) <= luxMaxPrice); if (luxOnSale) pool = pool.filter(p => effectivePct(p) > 0); if (luxInStock) pool = pool.filter(p => p.stock!== "out"); if (luxSize) pool = pool.filter(p => (productOptions(p).sizes || []).includes(luxSize)); if (luxCat) pool = pool.filter(p => p.cat === luxCat); if (luxFabric) pool = pool.filter(p => String(p.fabric || "").trim() === luxFabric); if (luxPcs) pool = pool.filter(p => pcsOf(p) === luxPcs); if (collSort === "price-low") pool = [...pool].sort((a,b) => a.price - b.price); else if (collSort === "price-high") pool = [...pool].sort((a,b) => b.price - a.price); else if (collSort === "popular") pool = [...pool].sort((a,b) => ratingOf(b) - ratingOf(a) || reviewsOf(b) - reviewsOf(a)); else pool = [...pool].sort((a,b) => b.id - a.id); return pool;} function renderCollection(){ const pool = collPool(); const t = collPageText(collCat, collLabel); const ti = document.getElementById("collTitle"); if (ti) ti.textContent = t.title; const sub = document.getElementById("collSub"); if (sub) sub.textContent = t.subtitle || (t.title + " online Pakistan mein | " + pool.length + (pool.length === 1? " product": " products") + ", sab Cash on Delivery ke saath. Quality checked products, ghar baithe order karein, payment parcel milne par."); const im = document.getElementById("collImg"); if (im){ if (t.img){ im.src = safeUrl(t.img); im.hidden = false; } else { im.hidden = true; im.removeAttribute("src"); } } const sel = document.getElementById("collSort"); if (sel) sel.value = collSort; renderInto("collectionGrid", pool); if (!pool.length){ const g = document.getElementById("collectionGrid"); if (g) g.innerHTML = `<p class="hint" style="grid-column:1/-1;text-align:center;padding:24px 0">Is collection mein abhi koi product nahi.</p>`;} /* [CATEGORY-PAGES-STEP7] tab title + meta har category/collection page par. */ document.title = t.title + " | " + (SETTINGS.store_name || DEFAULT_SETTINGS.store_name); var __collMeta = document.querySelector('meta[name="description"]'); if (__collMeta) __collMeta.content = t.title + " | " + pool.length + (pool.length === 1? " product": " products") + ". Cash on Delivery available.";} function openCollection({ cat = "All", label = "All Products", maxPrice = null, sort, cats} = {}){ collCat = cat; collLabel = label; collMaxPrice = maxPrice; collCats = (cats && cats.length)? cats.slice(): null; /* R9 (§14): bottom-nav group pages — Unstitched = Unstitched tab collections (luxuryTabs: Luxury / Daily Wear / Embroidered), Stitched = RTW/Pret tab collections (luxuryRtwTabs: Luxury Pret / Daily Wear Pret / Embroidered Pret). openCollection ka `cats` array (collCats) ek se zyada categories ka pool banata hai; single-cat pages (tiles / VIEW ALL) pehle jaisi hi hain. */ if (sort && ["newest", "price-low", "price-high", "popular"].includes(sort)) collSort = sort; renderCollection(); showPage("collectionPage");}
 /* ---------- V5 Phase 4: Custom Pages (SIMPLE) ----------
   Data: SETTINGS.customPages[] = { slug, title, body (safe HTML),
   seoTitle, showInHeader, showInFooter }. Har theme par chalta hai —
@@ -1200,9 +1571,9 @@ function renderCustomPage(pg){
   var b = document.getElementById("customPageBody");
   if (b) b.innerHTML = sanitizePageHtml(pg.body);
   var name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
-  document.title = (pg.seoTitle && pg.seoTitle.trim() ? pg.seoTitle.trim() : (pg.title || "Page")) + " — " + name;
+  document.title = (pg.seoTitle && pg.seoTitle.trim() ? pg.seoTitle.trim() : (pg.title || "Page")) + " | " + name;
   var metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc){ var tmp = document.createElement("div"); tmp.innerHTML = sanitizePageHtml(pg.body); var txt = (tmp.textContent || "").replace(/\s+/g, " ").trim(); metaDesc.content = txt ? txt.slice(0, 160) : ((pg.title || "Page") + " — " + name); }
+  if (metaDesc){ var tmp = document.createElement("div"); tmp.innerHTML = sanitizePageHtml(pg.body); var txt = (tmp.textContent || "").replace(/\s+/g, " ").trim(); metaDesc.content = txt ? txt.slice(0, 160) : ((pg.title || "Page") + " | " + name); }
 }
 /* V5 Phase 4: Luxury footer — page links Information accordion mein.
   renderFooterLinks dobara chale (settings reload) to accordion ban chuka
@@ -1218,13 +1589,28 @@ function syncLuxFooterPages(){
 /* §16 FIX: openLuxGroup MUST be top-level — R9 (§14) ne isay openCollection ke ANDAR likh diya tha, is liye nav handler ko global scope mein ye mila hi nahi aur click par ReferenceError throw hota tha (kuch bhi nahi hota tha). */ function openLuxGroup(kind){ const tabs = kind === "stitched"? luxuryRtwTabs(): luxuryTabs(); const cats = tabs.map(t => t.cat).filter(Boolean); openCollection({ cat: kind === "stitched"? "Stitched": "Unstitched", cats, label: kind === "stitched"? "Stitched": "Unstitched"}); } /* V3.12: Luxury footer — logo FIRST (centred), then newsletter, then 4 accordions
    (Contact / Information / Customer Care / Policies). Contact shows the STORE's own
    profile lines (settings.profile) — never another brand's details. Policy buttons are
-   MOVED (not cloned) so their handlers survive. */ function renderLuxFooter(){ if (!isLuxury()) return; const footIn = document.querySelector(".footer-in"); if (!footIn) return; if (footIn.dataset.luxDone) return; footIn.dataset.luxDone = "1"; const cols = footIn.querySelectorAll(":scope > div"); if (cols[0]) cols[0].classList.add("lux-logo-col"); const newsCol = document.getElementById("subForm") ? document.getElementById("subForm").closest("div") : null; if (newsCol){ newsCol.classList.add("lux-news-col"); const h = document.createElement("h2"); h.className = "lux-news-h"; h.textContent = "Join Our Newsletter"; const sub = document.createElement("p"); sub.className = "lux-news-sub"; sub.textContent = "Never miss a drop, a sale, or an exclusive offer."; newsCol.insertBefore(sub, newsCol.firstChild); newsCol.insertBefore(h, sub); } const catsCol = document.getElementById("footerCats") ? document.getElementById("footerCats").parentElement : null; if (catsCol) catsCol.hidden = true; const helpCol = document.getElementById("footerHelpLinks") ? document.getElementById("footerHelpLinks").parentElement : null; if (helpCol) helpCol.hidden = true; const pick = sel => { const b = document.querySelector(sel); if (b && b.parentNode) b.parentNode.removeChild(b); return b; }; const mkAcc = (title, nodes) => { const d = document.createElement("div"); d.className = "lux-acc"; const h3 = document.createElement("h3"); h3.textContent = title; h3.onclick = () => d.classList.toggle("open"); const body = document.createElement("div"); body.className = "lux-acc-body"; nodes.forEach(x => { if (x) body.appendChild(x); }); d.appendChild(h3); d.appendChild(body); footIn.appendChild(d); return d; }; const fc = document.getElementById("footerContact"); let contactNodes = []; if (fc && fc.innerHTML.trim()){ const wrap = document.createElement("div"); wrap.className = "footer-contact"; wrap.innerHTML = fc.innerHTML; contactNodes = [wrap]; } else { const p = document.createElement("p"); p.textContent = "Contact us via WhatsApp or email."; contactNodes = [p]; } const waNum = String((SETTINGS && SETTINGS.whatsapp_number) || "").replace(/\D/g, ""); if (waNum){ const a = document.createElement("a"); a.href = "https://wa.me/" + waNum; a.target = "_blank"; a.rel = "noopener"; a.textContent = "WhatsApp Channel"; contactNodes.push(a); } const infoLinks = document.createElement("div"); infoLinks.className = "footer-links"; infoLinks.id = "luxInfoLinks"; const bContact = pick('[data-policy="contact"]'), bTrack = pick("#trackOrderLink"); if (bContact) infoLinks.appendChild(bContact); if (bTrack) infoLinks.appendChild(bTrack); const careLinks = document.createElement("div"); careLinks.className = "footer-links"; const bShip = pick('[data-policy="shipping"]'), bRefund = pick('[data-policy="refund"]'); if (bShip) careLinks.appendChild(bShip); if (bRefund) careLinks.appendChild(bRefund); const polLinks = document.createElement("div"); polLinks.className = "footer-links"; const bPriv = pick('[data-policy="privacy"]'), bTerms = pick('[data-policy="terms"]'); if (bPriv) polLinks.appendChild(bPriv); if (bTerms) polLinks.appendChild(bTerms); mkAcc("Contact", contactNodes); mkAcc("Information", [infoLinks]); mkAcc("Customer Care", [careLinks]); mkAcc("Policies", [polLinks]); /* V5 Phase 4: footer ke custom-page links Information accordion mein. */ syncLuxFooterPages(); } /* V3.11: Collections popup (bottom-nav Menu). */ function openLuxMenu(){ const sheet = $("#luxMenuSheet"), back = $("#luxMenuBackdrop"); if (!sheet) return; document.getElementById("luxMenuGrid").innerHTML = luxCats().map(c => { const img = catFirstImg(c); return `<button type="button" class="menu-tile" data-menu-cat="${esc(c)}">${img? `<img src="${safeUrl(img)}" alt="${esc(c)}" loading="lazy">`: ""}<span>${esc(c)}</span></button>`; }).join("") || `<p class="hint">Abhi koi category nahi — pehle Products mein categories likhein.</p>`; /* V5 Phase 4: Menu sheet mein pages (header-menu wale) — sheet khula rehta to page dhak jata, is liye click par pehle closeLuxMenu(). */ const mp = document.getElementById("luxMenuPages"); if (mp){ const pages = (SETTINGS.customPages || []).filter(function(p){ return p && p.slug && p.showInHeader; }); mp.innerHTML = pages.length ? "<h4>Pages</h4>" + pages.map(function(p){ return `<button type="button" data-custompage="${esc(p.slug)}">${esc(p.title)}</button>`; }).join("") : ""; mp.querySelectorAll("[data-custompage]").forEach(function(b){ b.onclick = function(){ closeLuxMenu(); openCustomPage(b.dataset.custompage); }; }); } $$("#luxMenuGrid [data-menu-cat]").forEach(b => b.onclick = () => { closeLuxMenu(); setFilter({ cat: b.dataset.menuCat, label: b.dataset.menuCat, maxPrice: null});}); sheet.hidden = false; if (back) back.hidden = false;} function closeLuxMenu(){ const sheet = $("#luxMenuSheet"), back = $("#luxMenuBackdrop"); if (sheet) sheet.hidden = true; if (back) back.hidden = true;} function openLuxSheet(){ const sheet = document.querySelector("#luxSheet"), back = document.querySelector("#luxSheetBackdrop"); if (!sheet) return; document.querySelector("#luxFOnSale").checked = luxOnSale; document.querySelector("#luxFInStock").checked = luxInStock; document.querySelector("#luxFMin").value = luxMinPrice === null ? "" : luxMinPrice; document.querySelector("#luxFMax").value = luxMaxPrice === null ? "" : luxMaxPrice; const pillRow = (id, values, current, attr, hint) => { const box = document.querySelector(id); if (!box) return; box.innerHTML = values.length ? values.map(v => "<button type=\"button\" class=\"size-pill" + (current === v ? " on" : "") + "\" data-" + attr + "=\"" + esc(v) + "\">" + esc(v) + "</button>").join("") : "<span class=\"hint\">" + hint + "</span>"; }; pillRow("#luxFCatPills", luxCats(), luxCat, "luxcat", "Koi category nahi."); pillRow("#luxFPcsPills", luxPcsOptions(), luxPcs, "luxpcs", "Kisi product mein pcs nahi likha."); pillRow("#luxFFabricPills", luxFabricOptions(), luxFabric, "luxfabric", "Kisi product mein fabric nahi likha."); const sizes = luxSizeOptions(); document.querySelector("#luxFSizePills").innerHTML = sizes.length ? sizes.map(s => "<button type=\"button\" class=\"size-pill" + (luxSize === s ? " on" : "") + "\" data-luxsize=\"" + esc(s) + "\">" + esc(s) + "</button>").join("") : "<span class=\"hint\">Kisi product mein sizes nahi likhe — pehle Product form se sizes likhein.</span>"; const bindPills = (sel, attr, set) => { document.querySelectorAll(sel).forEach(b => b.onclick = () => { const v = b.dataset[attr]; set(v === (attr === "luxcat" ? luxCat : attr === "luxpcs" ? luxPcs : attr === "luxfabric" ? luxFabric : luxSize) ? null : v); document.querySelectorAll(sel).forEach(x => x.classList.toggle("on", x.dataset[attr] === (attr === "luxcat" ? luxCat : attr === "luxpcs" ? luxPcs : attr === "luxfabric" ? luxFabric : luxSize))); }); }; bindPills("#luxFCatPills [data-luxcat]", "luxcat", v => { luxCat = v; }); bindPills("#luxFPcsPills [data-luxpcs]", "luxpcs", v => { luxPcs = v; }); bindPills("#luxFFabricPills [data-luxfabric]", "luxfabric", v => { luxFabric = v; }); document.querySelectorAll("#luxFSizePills [data-luxsize]").forEach(b => b.onclick = () => { luxSize = (luxSize === b.dataset.luxsize) ? null : b.dataset.luxsize; document.querySelectorAll("#luxFSizePills [data-luxsize]").forEach(x => x.classList.toggle("on", x.dataset.luxsize === luxSize)); }); sheet.hidden = false; if (back) back.hidden = false; } function closeLuxSheet(){ const sheet = document.querySelector("#luxSheet"), back = document.querySelector("#luxSheetBackdrop"); if (sheet) sheet.hidden = true; if (back) back.hidden = true; } function applyLuxFilters(){ luxOnSale = document.querySelector("#luxFOnSale").checked; luxInStock = document.querySelector("#luxFInStock").checked; const mn = parseInt(document.querySelector("#luxFMin").value, 10), mx = parseInt(document.querySelector("#luxFMax").value, 10); luxMinPrice = Number.isFinite(mn) && mn > 0 ? mn : null; luxMaxPrice = Number.isFinite(mx) && mx > 0 ? mx : null; closeLuxSheet(); if (isLuxury() &&!document.getElementById("collectionPage").hidden){ renderCollection();} else if (isLuxury()){ renderTrending(); scrollToId("hotSection");} else { renderGrid(); scrollToId("shop");}} function clearLuxFilters(){ luxMinPrice = null; luxMaxPrice = null; luxOnSale = false; luxInStock = false; luxSize = null; luxCat = null; luxPcs = null; luxFabric = null; if (isLuxury() &&!document.getElementById("collectionPage").hidden) renderCollection(); else if (isLuxury()) renderTrending(); else renderGrid(); openLuxSheet();} function updateLuxNav(){ const nav = document.getElementById("luxBottomNav"); if (!nav) return; const onPdp = !document.querySelector("#productPage").hidden; nav.hidden = !isLuxury() || onPdp; const badge = document.getElementById("luxNavCartCount"); if (badge){ const n = cartCount(); badge.hidden = n === 0; badge.textContent = n; } const pkr = document.getElementById("luxPkrChip"); if (pkr) pkr.hidden = !isLuxury() || onPdp; } function recentKey(){ return "shopnest_recent_" + (STORE_SLUG || "default"); } function recordRecent(id){ try { let arr = JSON.parse(localStorage.getItem(recentKey()) || "[]"); arr = [id, ...arr.filter(x => x !== id)].slice(0, 8); localStorage.setItem(recentKey(), JSON.stringify(arr)); } catch (e) {} } function renderRecent(currentId){ const box = document.getElementById("recentSection"); if (!box) return; if (!isLuxury()){ box.hidden = true; return; } let arr = []; try { arr = JSON.parse(localStorage.getItem(recentKey()) || "[]"); } catch (e) {} const list = arr.filter(id => id !== currentId).map(id => findP(id)).filter(Boolean).slice(0, 4); if (!list.length){ box.hidden = true; return; } box.hidden = false; document.getElementById("recentWrap").innerHTML = list.map(x => cardHTML(x, { buyOnly: true })).join(""); bindCards(document.getElementById("recentWrap")); } (function bindLuxuryUI(){ const fb = document.querySelector("#luxFilterBtn"); if (fb) fb.onclick = () => openLuxSheet(); const sc = document.querySelector("#luxSheetClose"); if (sc) sc.onclick = () => closeLuxSheet(); const sb = document.querySelector("#luxSheetBackdrop"); if (sb) sb.onclick = () => closeLuxSheet(); const ap = document.querySelector("#luxFApply"); if (ap) ap.onclick = () => applyLuxFilters(); const cl = document.querySelector("#luxFClear"); if (cl) cl.onclick = () => clearLuxFilters(); document.addEventListener("keydown", e => { if (e.key === "Escape") closeLuxSheet(); }); /* R9 (§14): bottom nav = Menu / Unstitched / Stitched / New In / Cart — Home aur Search hata diye (user spec). "new" ab sirf section par scroll nahi karta, New Arrivals collection page kholta hai (viewNewBtn jaisa). Nav markup index.html mein script tags se PEHLE hai, is liye ye binding parse par attach hoti hai. */ document.querySelectorAll("#luxBottomNav [data-luxnav]").forEach(b => b.onclick = () => { const k = b.dataset.luxnav; if (k === "menu") openLuxMenu(); if (k === "unstitched") openLuxGroup("unstitched"); if (k === "stitched") openLuxGroup("stitched"); if (k === "new") resetFilters("New Arrivals", "newest");  if (k === "cart"){ renderCart(); showPage("cartPage"); } }); const mc = $("#luxMenuClose"); if (mc) mc.onclick = () => closeLuxMenu(); const mb = $("#luxMenuBackdrop"); if (mb) mb.onclick = () => closeLuxMenu(); const pk = $("#luxPkrChip"); if (pk) pk.onclick = () => toast("Prices PKR mein hain"); /* V3.12: Trending toolbar BUTTON bindings (no native selects). */ const tcb = $("#trendCatBtn"); if (tcb) tcb.onclick = e => { e.stopPropagation(); const m = $("#trendCatMenu"); if (m) m.hidden = !m.hidden; const sm = $("#trendSortMenu"); if (sm) sm.hidden = true; }; const tsb = $("#trendSortBtn"); if (tsb) tsb.onclick = e => { e.stopPropagation(); const m = $("#trendSortMenu"); if (m) m.hidden = !m.hidden; const cm = $("#trendCatMenu"); if (cm) cm.hidden = true; }; $$("#trendSortMenu [data-trendsort]").forEach(b => b.onclick = () => { trendSort = b.dataset.trendsort; trendOffset = 0; const m = $("#trendSortMenu"); if (m) m.hidden = true; renderTrending(); }); document.addEventListener("click", e => { if (!e.target.closest(".trend-drop")){ const cm = $("#trendCatMenu"), sm = $("#trendSortMenu"); if (cm) cm.hidden = true; if (sm) sm.hidden = true; } }); const tp = $("#trendPause"); if (tp) tp.onclick = () => { trendPaused = !trendPaused; renderTrending(); }; /* V3.12 FIX (§12 A): under Luxury the Filters sheet opens WITHOUT scrolling — "shop" is the hidden All Products grid. Non-Luxury keeps the scroll. */ const tf = $("#trendFilterBtn"); if (tf) tf.onclick = () => { openLuxSheet(); if (!isLuxury()) scrollToId("shop");}; const mt = $("#menuToggle"); if (mt) mt.onclick = () => openLuxMenu(); /* V3.12 FIX (collection pages): back / sort / filter bindings. Filter kholne par scroll nahi — Trending toolbar wale button ka scrollToId("shop") yahan nahi lagta. */ const cb = $("#collBack"); if (cb) cb.onclick = () => showHome(); /* V5 Phase 4: custom page back + body ke page: links. */ const cpb = $("#customPageBack"); if (cpb) cpb.onclick = () => showHome(); const cpBody = document.getElementById("customPageBody"); if (cpBody) cpBody.onclick = (e) => { const a = e.target.closest('a[href^="page:"]'); if (a){ e.preventDefault(); openCustomPage(a.getAttribute("href").slice(5)); } }; const cs = $("#collSort"); if (cs) cs.onchange = () => { collSort = cs.value; renderCollection();}; const cf = $("#collFilterBtn"); if (cf) cf.onclick = () => openLuxSheet(); /* V3.12 FIX R2: the Filters + Menu sheets live INSIDE #homeView, so on any other page (collection, PDP, cart...) the hidden homeView hides them too and the Filter/Menu buttons do nothing. Reparent both sheets + backdrops to <body> once at boot — they are position:fixed, so DOM location does not affect layout, and every binding uses getElementById, so they keep working. (An index.html move was rejected: the sheet blocks are ~2,000-char collapsed anchors, far too fragile to paste.) */ ["luxSheet", "luxSheetBackdrop", "luxMenuSheet", "luxMenuBackdrop"].forEach(id => { const el = document.getElementById(id); if (el) document.body.appendChild(el);});})(); /* V3.3: Trust strip, budget tiles, how-to steps — sab settings-driven. */
+   MOVED (not cloned) so their handlers survive. */ function renderLuxFooter(){ if (!isLuxury()) return; const footIn = document.querySelector(".footer-in"); if (!footIn) return; if (footIn.dataset.luxDone) return; footIn.dataset.luxDone = "1"; const cols = footIn.querySelectorAll(":scope > div"); if (cols[0]) cols[0].classList.add("lux-logo-col"); const newsCol = document.getElementById("subForm") ? document.getElementById("subForm").closest("div") : null; if (newsCol){ newsCol.classList.add("lux-news-col"); const h = document.createElement("h2"); h.className = "lux-news-h"; h.textContent = "Join Our Newsletter"; const sub = document.createElement("p"); sub.className = "lux-news-sub"; sub.textContent = "Never miss a drop, a sale, or an exclusive offer."; newsCol.insertBefore(sub, newsCol.firstChild); newsCol.insertBefore(h, sub); } const catsCol = document.getElementById("footerCats") ? document.getElementById("footerCats").parentElement : null; if (catsCol) catsCol.hidden = true; const helpCol = document.getElementById("footerHelpLinks") ? document.getElementById("footerHelpLinks").parentElement : null; if (helpCol) helpCol.hidden = true; const pick = sel => { const b = document.querySelector(sel); if (b && b.parentNode) b.parentNode.removeChild(b); return b; }; const mkAcc = (title, nodes) => { const d = document.createElement("div"); d.className = "lux-acc"; const h3 = document.createElement("h3"); h3.textContent = title; h3.onclick = () => d.classList.toggle("open"); const body = document.createElement("div"); body.className = "lux-acc-body"; nodes.forEach(x => { if (x) body.appendChild(x); }); d.appendChild(h3); d.appendChild(body); footIn.appendChild(d); return d; }; const fc = document.getElementById("footerContact"); let contactNodes = []; if (fc && fc.innerHTML.trim()){ const wrap = document.createElement("div"); wrap.className = "footer-contact"; wrap.innerHTML = fc.innerHTML; contactNodes = [wrap]; } else { const p = document.createElement("p"); p.textContent = "Contact us via WhatsApp or email."; contactNodes = [p]; } const waNum = String((SETTINGS && SETTINGS.whatsapp_number) || "").replace(/\D/g, ""); if (waNum){ const a = document.createElement("a"); a.href = "https://wa.me/" + waNum; a.target = "_blank"; a.rel = "noopener"; a.textContent = "WhatsApp Channel"; contactNodes.push(a); } const infoLinks = document.createElement("div"); infoLinks.className = "footer-links"; infoLinks.id = "luxInfoLinks"; const bContact = pick('[data-policy="contact"]'); if (bContact) infoLinks.appendChild(bContact); const careLinks = document.createElement("div"); careLinks.className = "footer-links"; const bShip = pick('[data-policy="shipping"]'), bRefund = pick('[data-policy="refund"]'); if (bShip) careLinks.appendChild(bShip); if (bRefund) careLinks.appendChild(bRefund); const polLinks = document.createElement("div"); polLinks.className = "footer-links"; const bPriv = pick('[data-policy="privacy"]'), bTerms = pick('[data-policy="terms"]'); if (bPriv) polLinks.appendChild(bPriv); if (bTerms) polLinks.appendChild(bTerms); mkAcc("Contact", contactNodes); mkAcc("Information", [infoLinks]); mkAcc("Customer Care", [careLinks]); mkAcc("Policies", [polLinks]); /* V5 Phase 4: footer ke custom-page links Information accordion mein. */ syncLuxFooterPages(); } /* V3.11: Collections popup (bottom-nav Menu). */ function openLuxMenu(){ const sheet = $("#luxMenuSheet"), back = $("#luxMenuBackdrop"); if (!sheet) return; document.getElementById("luxMenuGrid").innerHTML = luxCats().map(c => { const img = catFirstImg(c); return `<button type="button" class="menu-tile" data-menu-cat="${esc(c)}">${img? `<img src="${safeUrl(img)}" alt="${esc(c)}" loading="lazy">`: ""}<span>${esc(c)}</span></button>`; }).join("") || `<p class="hint">Abhi koi category nahi — pehle Products mein categories likhein.</p>`; /* V5 Phase 4: Menu sheet mein pages (header-menu wale) — sheet khula rehta to page dhak jata, is liye click par pehle closeLuxMenu(). */ const mp = document.getElementById("luxMenuPages"); if (mp){ const pages = (SETTINGS.customPages || []).filter(function(p){ return p && p.slug && p.showInHeader; }); mp.innerHTML = pages.length ? "<h4>Pages</h4>" + pages.map(function(p){ return `<button type="button" data-custompage="${esc(p.slug)}">${esc(p.title)}</button>`; }).join("") : ""; mp.querySelectorAll("[data-custompage]").forEach(function(b){ b.onclick = function(){ closeLuxMenu(); openCustomPage(b.dataset.custompage); }; }); } $$("#luxMenuGrid [data-menu-cat]").forEach(b => b.onclick = () => { closeLuxMenu(); setFilter({ cat: b.dataset.menuCat, label: b.dataset.menuCat, maxPrice: null});}); sheet.hidden = false; if (back) back.hidden = false;} function closeLuxMenu(){ const sheet = $("#luxMenuSheet"), back = $("#luxMenuBackdrop"); if (sheet) sheet.hidden = true; if (back) back.hidden = true;} function openLuxSheet(){ const sheet = document.querySelector("#luxSheet"), back = document.querySelector("#luxSheetBackdrop"); if (!sheet) return; document.querySelector("#luxFOnSale").checked = luxOnSale; document.querySelector("#luxFInStock").checked = luxInStock; document.querySelector("#luxFMin").value = luxMinPrice === null ? "" : luxMinPrice; document.querySelector("#luxFMax").value = luxMaxPrice === null ? "" : luxMaxPrice; const pillRow = (id, values, current, attr, hint) => { const box = document.querySelector(id); if (!box) return; box.innerHTML = values.length ? values.map(v => "<button type=\"button\" class=\"size-pill" + (current === v ? " on" : "") + "\" data-" + attr + "=\"" + esc(v) + "\">" + esc(v) + "</button>").join("") : "<span class=\"hint\">" + hint + "</span>"; }; pillRow("#luxFCatPills", luxCats(), luxCat, "luxcat", "Koi category nahi."); pillRow("#luxFPcsPills", luxPcsOptions(), luxPcs, "luxpcs", "Kisi product mein pcs nahi likha."); pillRow("#luxFFabricPills", luxFabricOptions(), luxFabric, "luxfabric", "Kisi product mein fabric nahi likha."); const sizes = luxSizeOptions(); document.querySelector("#luxFSizePills").innerHTML = sizes.length ? sizes.map(s => "<button type=\"button\" class=\"size-pill" + (luxSize === s ? " on" : "") + "\" data-luxsize=\"" + esc(s) + "\">" + esc(s) + "</button>").join("") : "<span class=\"hint\">Kisi product mein sizes nahi likhe — pehle Product form se sizes likhein.</span>"; const bindPills = (sel, attr, set) => { document.querySelectorAll(sel).forEach(b => b.onclick = () => { const v = b.dataset[attr]; set(v === (attr === "luxcat" ? luxCat : attr === "luxpcs" ? luxPcs : attr === "luxfabric" ? luxFabric : luxSize) ? null : v); document.querySelectorAll(sel).forEach(x => x.classList.toggle("on", x.dataset[attr] === (attr === "luxcat" ? luxCat : attr === "luxpcs" ? luxPcs : attr === "luxfabric" ? luxFabric : luxSize))); }); }; bindPills("#luxFCatPills [data-luxcat]", "luxcat", v => { luxCat = v; }); bindPills("#luxFPcsPills [data-luxpcs]", "luxpcs", v => { luxPcs = v; }); bindPills("#luxFFabricPills [data-luxfabric]", "luxfabric", v => { luxFabric = v; }); document.querySelectorAll("#luxFSizePills [data-luxsize]").forEach(b => b.onclick = () => { luxSize = (luxSize === b.dataset.luxsize) ? null : b.dataset.luxsize; document.querySelectorAll("#luxFSizePills [data-luxsize]").forEach(x => x.classList.toggle("on", x.dataset.luxsize === luxSize)); }); sheet.hidden = false; if (back) back.hidden = false; } function closeLuxSheet(){ const sheet = document.querySelector("#luxSheet"), back = document.querySelector("#luxSheetBackdrop"); if (sheet) sheet.hidden = true; if (back) back.hidden = true; } function applyLuxFilters(){ luxOnSale = document.querySelector("#luxFOnSale").checked; luxInStock = document.querySelector("#luxFInStock").checked; const mn = parseInt(document.querySelector("#luxFMin").value, 10), mx = parseInt(document.querySelector("#luxFMax").value, 10); luxMinPrice = Number.isFinite(mn) && mn > 0 ? mn : null; luxMaxPrice = Number.isFinite(mx) && mx > 0 ? mx : null; closeLuxSheet(); if (isLuxury() &&!document.getElementById("collectionPage").hidden){ renderCollection();} else if (isLuxury()){ renderTrending(); scrollToId("hotSection");} else { renderGrid(); scrollToId("shop");}} function clearLuxFilters(){ luxMinPrice = null; luxMaxPrice = null; luxOnSale = false; luxInStock = false; luxSize = null; luxCat = null; luxPcs = null; luxFabric = null; if (isLuxury() &&!document.getElementById("collectionPage").hidden) renderCollection(); else if (isLuxury()) renderTrending(); else renderGrid(); openLuxSheet();} function updateLuxNav(){ const nav = document.getElementById("luxBottomNav"); if (!nav) return; const onPdp = !document.querySelector("#productPage").hidden; nav.hidden = !isLuxury() || onPdp; const badge = document.getElementById("luxNavCartCount"); if (badge){ const n = cartCount(); badge.hidden = n === 0; badge.textContent = n; } const pkr = document.getElementById("luxPkrChip"); if (pkr) pkr.hidden = !isLuxury() || onPdp; } function recentKey(){ return "shopnest_recent_" + (STORE_SLUG || "default"); } function recordRecent(id){ try { let arr = JSON.parse(localStorage.getItem(recentKey()) || "[]"); arr = [id, ...arr.filter(x => x !== id)].slice(0, 8); localStorage.setItem(recentKey(), JSON.stringify(arr)); } catch (e) {} } function renderRecent(currentId){ const box = document.getElementById("recentSection"); if (!box) return; if (!isLuxury()){ box.hidden = true; return; } let arr = []; try { arr = JSON.parse(localStorage.getItem(recentKey()) || "[]"); } catch (e) {} const list = arr.filter(id => id !== currentId).map(id => findP(id)).filter(Boolean).slice(0, 4); if (!list.length){ box.hidden = true; return; } box.hidden = false; document.getElementById("recentWrap").innerHTML = list.map(x => cardHTML(x, { buyOnly: true })).join(""); bindCards(document.getElementById("recentWrap")); } (function bindLuxuryUI(){ const fb = document.querySelector("#luxFilterBtn"); if (fb) fb.onclick = () => openLuxSheet(); const sc = document.querySelector("#luxSheetClose"); if (sc) sc.onclick = () => closeLuxSheet(); const sb = document.querySelector("#luxSheetBackdrop"); if (sb) sb.onclick = () => closeLuxSheet(); const ap = document.querySelector("#luxFApply"); if (ap) ap.onclick = () => applyLuxFilters(); const cl = document.querySelector("#luxFClear"); if (cl) cl.onclick = () => clearLuxFilters(); document.addEventListener("keydown", e => { if (e.key === "Escape") closeLuxSheet(); }); /* R9 (§14): bottom nav = Menu / Unstitched / Stitched / New In / Cart — Home aur Search hata diye (user spec). "new" ab sirf section par scroll nahi karta, New Arrivals collection page kholta hai (viewNewBtn jaisa). Nav markup index.html mein script tags se PEHLE hai, is liye ye binding parse par attach hoti hai. */ document.querySelectorAll("#luxBottomNav [data-luxnav]").forEach(b => b.onclick = () => { const k = b.dataset.luxnav; if (k === "menu") openLuxMenu(); if (k === "unstitched") openLuxGroup("unstitched"); if (k === "stitched") openLuxGroup("stitched"); if (k === "new") resetFilters("New Arrivals", "newest");  if (k === "cart"){ openCartPage(); } }); const mc = $("#luxMenuClose"); if (mc) mc.onclick = () => closeLuxMenu(); const mb = $("#luxMenuBackdrop"); if (mb) mb.onclick = () => closeLuxMenu(); const pk = $("#luxPkrChip"); if (pk) pk.onclick = () => toast("Prices PKR mein hain"); /* V3.12: Trending toolbar BUTTON bindings (no native selects). */ const tcb = $("#trendCatBtn"); if (tcb) tcb.onclick = e => { e.stopPropagation(); const m = $("#trendCatMenu"); if (m) m.hidden = !m.hidden; const sm = $("#trendSortMenu"); if (sm) sm.hidden = true; }; const tsb = $("#trendSortBtn"); if (tsb) tsb.onclick = e => { e.stopPropagation(); const m = $("#trendSortMenu"); if (m) m.hidden = !m.hidden; const cm = $("#trendCatMenu"); if (cm) cm.hidden = true; }; $$("#trendSortMenu [data-trendsort]").forEach(b => b.onclick = () => { trendSort = b.dataset.trendsort; trendOffset = 0; const m = $("#trendSortMenu"); if (m) m.hidden = true; renderTrending(); }); document.addEventListener("click", e => { if (!e.target.closest(".trend-drop")){ const cm = $("#trendCatMenu"), sm = $("#trendSortMenu"); if (cm) cm.hidden = true; if (sm) sm.hidden = true; } }); const tp = $("#trendPause"); if (tp) tp.onclick = () => { trendPaused = !trendPaused; renderTrending(); }; /* V3.12 FIX (§12 A): under Luxury the Filters sheet opens WITHOUT scrolling — "shop" is the hidden All Products grid. Non-Luxury keeps the scroll. */ const tf = $("#trendFilterBtn"); if (tf) tf.onclick = () => { openLuxSheet(); if (!isLuxury()) scrollToId("shop");}; const mt = $("#menuToggle"); if (mt) mt.onclick = () => openLuxMenu(); /* V3.12 FIX (collection pages): back / sort / filter bindings. Filter kholne par scroll nahi — Trending toolbar wale button ka scrollToId("shop") yahan nahi lagta. */ const cb = $("#collBack"); if (cb) cb.onclick = () => showHome(); /* V5 Phase 4: custom page back + body ke page: links. */ const cpb = $("#customPageBack"); if (cpb) cpb.onclick = () => showHome(); const cpBody = document.getElementById("customPageBody"); if (cpBody) cpBody.onclick = (e) => { const a = e.target.closest('a[href^="page:"]'); if (a){ e.preventDefault(); openCustomPage(a.getAttribute("href").slice(5)); } }; const cs = $("#collSort"); if (cs) cs.onchange = () => { collSort = cs.value; renderCollection();}; const cf = $("#collFilterBtn"); if (cf) cf.onclick = () => openLuxSheet(); /* V3.12 FIX R2: the Filters + Menu sheets live INSIDE #homeView, so on any other page (collection, PDP, cart...) the hidden homeView hides them too and the Filter/Menu buttons do nothing. Reparent both sheets + backdrops to <body> once at boot — they are position:fixed, so DOM location does not affect layout, and every binding uses getElementById, so they keep working. (An index.html move was rejected: the sheet blocks are ~2,000-char collapsed anchors, far too fragile to paste.) */ ["luxSheet", "luxSheetBackdrop", "luxMenuSheet", "luxMenuBackdrop"].forEach(id => { const el = document.getElementById(id); if (el) document.body.appendChild(el);});})(); /* V3.3: Trust strip, budget tiles, how-to steps — sab settings-driven. */
 const TRUST_ICONS = ["cash", "truck", "shield", "returns"];
 function renderTrust(){
   const wrap = document.querySelector("#trustSection .trust-grid");
   if (!wrap) return;
   const list = (SETTINGS && Array.isArray(SETTINGS.trustItems)) ? SETTINGS.trustItems : [];
-  const html = list.map((t, i) => `<div>${icon(TRUST_ICONS[i % TRUST_ICONS.length])}<strong>${esc(t.title)}</strong><span>${esc(t.sub)}</span></div>`).join(""); /* V3.6: Playful Pop par trust strip auto-scrolling marquee hai (seamless loop ke liye items do dafa); baaqi themes par wahi purana grid. */ wrap.innerHTML = (isPlayful() && list.length > 1) ? html + html : html;
+  const item = function(t, i, hidden){
+    return '<div' + (hidden ? ' aria-hidden="true"' : '') + '>' + icon(TRUST_ICONS[i % TRUST_ICONS.length]) + "<strong>" + esc(t.title) + "</strong><span>" + esc(t.sub) + "</span></div>";
+  };
+  const html = list.map(function(t, i){ return item(t, i, false); }).join("");
+  const dup = list.map(function(t, i){ return item(t, i, true); }).join("");
+  /* [SLIDERS-STEP4] (2026-12-12): trust cards har theme mein auto-slide
+     (pehle sirf Playful par CSS marquee thi, swipe bhi nahi hoti thi).
+     Motion allowed ho aur 1 se zyada card hon to rail banta hai: asal set
+     + 3 duplicate sets (aria-hidden) taa ke loop width viewport se chhoti
+     ho tab bhi wrap seamless rahe. Animations off / reduced-motion par
+     wahi purana grid (desktop 4, mobile 2x2), koi slide nahi. */
+  const off = SETTINGS.animations === false || REDUCED_MOTION;
+  const slide = !off && list.length > 1;
+  wrap.classList.toggle("trust-slide-on", slide);
+  wrap.innerHTML = slide ? '<div class="trust-rail">' + html + dup + dup + dup + '</div>' : html;
+  setupTrustRail();
 }
 function bindBudgetTiles(){
   $$("#budgetSection [data-budget]").forEach(b => b.onclick = () => {
@@ -1307,8 +1693,8 @@ function trackPage(page){
 }
 
 /* ---------- Pages ---------- */
-const PAGE_IDS = ["homeView", "productPage", "collectionPage", "customPage", "cartPage", "checkoutPage", "successPage"];
-const PAGE_TRACK = { homeView: "home", productPage: "product", collectionPage: "collection", customPage: "custom", cartPage: "cart", checkoutPage: "checkout" };
+const PAGE_IDS = ["homeView", "productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage", "cartPage", "checkoutPage", "successPage"];
+const PAGE_TRACK = { homeView: "home", productPage: "product", collectionPage: "collection", customPage: "custom", policyPage: "policy", blogPage: "blog", blogPostPage: "blogpost", cartPage: "cart", checkoutPage: "checkout" };
 /* ================= V5 Phase 5: Meta Pixel + Conversions API + custom code =================
    Data model: SETTINGS.meta { pixelId, capiEnabled, testEventCode, hasCapiToken, capiTokenLast4 }
    + SETTINGS.customCode { head, body }. CAPI TOKEN kabhi settings.data mein nahi — wo
@@ -1318,6 +1704,8 @@ const META_CAPI_URL = SUPABASE_URL + "/functions/v1/meta-capi";
 const META_PURCHASE_URL = SUPABASE_URL + "/functions/v1/meta-purchase"; /* Meta CAPI fix: order-bound Purchase dispatch (§2.3). */
 const META_LOG_KEY = "sn_meta_log_v1";
 let __metaInit = false;
+let __metaReady = false; /* [DEDUP-FIX] pixel init mukammal honay tak events queue */
+const __metaQueue = []; /* [DEDUP-FIX] cap 20, purana drop */
 function metaEventId(){ try { if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID(); } catch (e){} return "evt_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10); }
 function metaFbpFbc(){ const out = {}; try { const m = document.cookie.match(/(?:^|; )_fbp=([^;]*)/); if (m) out.fbp = decodeURIComponent(m[1]); const c = document.cookie.match(/(?:^|; )_fbc=([^;]*)/); if (c) out.fbc = decodeURIComponent(c[1]); } catch (e){} return out; }
 function metaLog(entry){ try { const arr = JSON.parse(localStorage.getItem(META_LOG_KEY) || "[]"); if (!Array.isArray(arr)) throw 0; arr.unshift({ t: new Date().toISOString(), ...entry }); localStorage.setItem(META_LOG_KEY, JSON.stringify(arr.slice(0, 20))); } catch (e){} }
@@ -1333,17 +1721,19 @@ async function sendCapiEvent(payload){
     metaLog({ kind: "capi", name: payload.event_name, ok: !!j.events_received, detail: j.events_received ? ("events_received=" + j.events_received) : (j.error || ("http " + r.status)) });
   } catch (e){ metaLog({ kind: "capi", name: payload.event_name, ok: false, detail: "send fail: " + (e && e.message ? e.message : "network") }); }
 }
-/* Meta CAPI fix: order-bound Purchase dispatch (§2.3). Sends ONLY
-   {order_id, store_slug, tracking_token}; the server builds the event
-   from the canonical order row. Fire-and-forget, fail-open — never
-   awaited, never blocks the success page. */
+/* Meta CAPI fix: order-bound Purchase dispatch (§2.3). Sends
+   {order_id, store_slug, tracking_token} + browser identifiers
+   (fbp/fbc cookies + page URL) for Event Match Quality [EMQ]
+   (2026-12-12); the server builds the event from the canonical
+   order row and validates every extra field. Fire-and-forget,
+   fail-open — never awaited, never blocks the success page. */
 async function sendMetaPurchase(orderId, token){
   try {
     const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
     const to = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e){} }, 8000) : null;
     const r = await fetch(META_PURCHASE_URL, { method: "POST",
       headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY },
-      body: JSON.stringify({ order_id: orderId, store_slug: STORE_SLUG, tracking_token: token }),
+      body: JSON.stringify(Object.assign({ order_id: orderId, store_slug: STORE_SLUG, tracking_token: token }, metaFbpFbc(), { event_source_url: String(location.href || "").slice(0, 500) })), /* [EMQ] fbp/fbc + page URL, missing cookie = key omitted */
       signal: ctrl ? ctrl.signal : undefined });
     if (to) clearTimeout(to);
     const j = await r.json().catch(() => ({}));
@@ -1354,12 +1744,24 @@ function metaTrack(name, params, opts){
   opts = opts || {};
   try {
     const eid = opts.eventId || metaEventId();
+    /* [DEDUP-FIX] Pixel configured hai lekin init nahi hua to event queue
+       karein — warna server event akela jata hai aur browser jora nahi
+       milta (dedup warning). Init ke baad dono taraf SAME eid jayega.
+       Pixel hi nahi hai to purana behaviour (CAPI-only store server bhejta
+       hai, dedup ka sawal hi nahi). Queue cap 20 — zyada ho to purana drop,
+       checkout kabhi nahi rukta. */
+    if (metaPixelId() && !__metaReady){
+      __metaQueue.push({ name: name, params: params || {}, opts: opts, eid: eid,
+        url: String(location.href || "").slice(0, 500), time: Math.floor(Date.now() / 1000) });
+      while (__metaQueue.length > 20) __metaQueue.shift();
+      return;
+    }
     const m = (SETTINGS && SETTINGS.meta) || {};
     /* Browser Pixel (agar load hai aur ID save hai). */
     if (typeof window.fbq === "function" && metaPixelId()){ try { window.fbq("track", name, params || {}, { eventID: eid }); } catch (e){} }
     /* Server CAPI (agar ON hai + token save hai) — fire-and-forget, checkout kabhi nahi rukta. */
     if (metaCapiOn()){
-      const payload = { store_slug: STORE_SLUG, event_name: name, event_time: Math.floor(Date.now() / 1000), event_id: eid, action_source: "website", user_data: metaFbpFbc(), custom_data: params || {} };
+      const payload = { store_slug: STORE_SLUG, event_name: name, event_time: opts.time || Math.floor(Date.now() / 1000), event_id: eid, action_source: "website", event_source_url: opts.url || String(location.href || "").slice(0, 500), user_data: metaFbpFbc(), custom_data: params || {} }; /* [DEDUP-FIX] page URL har event par */
       if (opts.phone) payload.user_data.ph = opts.phone;
       if (m.testEventCode) payload.test_event_code = m.testEventCode;
       sendCapiEvent(payload);
@@ -1368,10 +1770,10 @@ function metaTrack(name, params, opts){
     metaLog({ kind: "event", name: name, ok: true, detail: channels ? channels : "no tracking configured" });
   } catch (e){}
 }
-function metaPageView(){ if (!metaPixelId() && !metaCapiOn()) return; metaTrack("PageView", {}); }
-function metaViewContent(p){ if (!p || (!metaPixelId() && !metaCapiOn())) return; metaTrack("ViewContent", { content_ids: [String(p.id)], content_type: "product", content_name: p.name, value: Number(p.price) || 0, currency: "PKR" }); }
-function metaAddToCart(id, qty){ const p = findP(id); if (!p || (!metaPixelId() && !metaCapiOn())) return; metaTrack("AddToCart", { content_ids: [String(p.id)], content_type: "product", content_name: p.name, value: (Number(p.price) || 0) * (Number(qty) || 1), currency: "PKR" }); }
-function metaInitiateCheckout(){ if (!metaPixelId() && !metaCapiOn()) return; const t = checkoutTotals(); const entries = checkoutState ? checkoutState.entries : []; const ids = entries.map(([k]) => String(parseCartKey(k).id)); metaTrack("InitiateCheckout", { content_ids: ids, num_items: entries.reduce((a,[,q]) => a + Number(q || 0), 0), value: Number(t.sub) || 0, currency: "PKR" }); }
+function metaPageView(){ wtPageView(); if (!metaPixelId() && !metaCapiOn()) return; metaTrack("PageView", {}); }
+function metaViewContent(p){ wtViewContent(p); if (!p || (!metaPixelId() && !metaCapiOn())) return; metaTrack("ViewContent", { content_ids: [String(p.id)], content_type: "product", content_name: p.name, value: Number(p.price) || 0, currency: "PKR" }); }
+function metaAddToCart(id, qty){ wtAddToCart(id, qty); const p = findP(id); if (!p || (!metaPixelId() && !metaCapiOn())) return; metaTrack("AddToCart", { content_ids: [String(p.id)], content_type: "product", content_name: p.name, value: (Number(p.price) || 0) * (Number(qty) || 1), currency: "PKR" }); }
+function metaInitiateCheckout(){ wtInitiateCheckout(); if (!metaPixelId() && !metaCapiOn()) return; const t = checkoutTotals(); const entries = checkoutState ? checkoutState.entries : []; const ids = entries.map(([k]) => String(parseCartKey(k).id)); metaTrack("InitiateCheckout", { content_ids: ids, num_items: entries.reduce((a,[,q]) => a + Number(q || 0), 0), value: Number(t.sub) || 0, currency: "PKR" }); }
 /* Meta CAPI fix (§2.6.2): Purchase no longer goes through metaTrack /
    legacy meta-capi (which now rejects Purchase). Browser Pixel fires
    directly with the deterministic event_id (§2.4); the server copy
@@ -1379,6 +1781,7 @@ function metaInitiateCheckout(){ if (!metaPixelId() && !metaCapiOn()) return; co
    the create_order response — never localStorage/sessionStorage).
    No token → browser Pixel only. No phone leaves the browser. */
 function metaPurchase(orderId, total, lines, token){
+  wtPurchase(orderId, total, lines);
   if (!metaPixelId() && !metaCapiOn()) return;
   const eid = "purchase_" + STORE_SLUG + "_" + orderId; /* deterministic, §2.4 */
   const contents = (lines || []).map(l => ({ id: String(l.id), quantity: Number(l.qty) || 1, item_price: Number(l.price) || 0 }));
@@ -1387,6 +1790,147 @@ function metaPurchase(orderId, total, lines, token){
   try { if (typeof window.fbq === "function" && metaPixelId()) window.fbq("track", "Purchase", params, { eventID: eid }); } catch (e){}
   metaLog({ kind: "event", name: "Purchase", ok: true, detail: "pixel " + eid });
   if (metaCapiOn() && token) sendMetaPurchase(orderId, token); /* no token → browser Pixel only */
+}
+/* [WEB-TOOLS] (2026-12-12): GA4 / TikTok / GTM / Clarity / Search Console.
+   Admin Web Tools tab mein sirf ID save hota hai; code yahan se khud lagta hai.
+   ID khaali ya format ghalat ho to woh tool bilkul load nahi hota — store waisa
+   hi chalta hai. Events Meta walay hi points par jate hain (metaPageView,
+   metaViewContent, metaAddToCart, metaInitiateCheckout, metaPurchase ke andar
+   se wt walay function bulaye jate hain). */
+function wtFull(re, v){ const m = String(v).match(re); return !!m && m[0] === v; }
+/* [WA-MESSAGE] (2026-12-12): WhatsApp message templates admin Settings se.
+   Khaali = default (order) / koi text nahi (greeting, purana behaviour).
+   Placeholders: {store} {order_id} {name} {total} {items}; unknown
+   placeholder waisa hi rehta hai. */
+function waMsgSanitize(raw){
+  var o = { orderConfirm: "", greeting: "", confirmEnabled: true };
+  if (raw && typeof raw === "object"){
+    if (typeof raw.orderConfirm === "string") o.orderConfirm = raw.orderConfirm.slice(0, 500);
+    if (typeof raw.greeting === "string") o.greeting = raw.greeting.slice(0, 500);
+    if (raw.confirmEnabled === false) o.confirmEnabled = false; /* [WA-TOGGLE] sirf asal false band karega, missing/ghalat = on */
+  }
+  return o;
+}
+function waRenderTemplate(tpl, vals){
+  var s = String(tpl || "");
+  Object.keys(vals || {}).forEach(function(k){
+    s = s.split("{" + k + "}").join(String(vals[k] == null ? "" : vals[k]));
+  });
+  return s.trim();
+}
+function waDefaultOrderMsg(){
+  var nl = String.fromCharCode(10);
+  return ["Assalam o Alaikum {store}! Mera order #{order_id} confirm kar dein.",
+    "Naam: {name}", "Items: {items}", "Total (COD): {total}"].join(nl);
+}
+function waDigits(){
+  return String(SETTINGS.whatsapp_number || (SETTINGS.profile && SETTINGS.profile.phone) || (STORE && STORE.phone) || "").replace(/[^0-9]/g, "");
+}
+function wtSanitize(raw){
+  const patterns = { ga4Id: /^G-[A-Z0-9]{4,20}/, tiktokPixelId: /^[A-Za-z0-9]{10,30}/, gtmId: /^GTM-[A-Z0-9]{4,12}/, clarityId: /^[a-z0-9]{6,20}/, gscVerification: /^[A-Za-z0-9_-]{10,100}/ };
+  const out = { ga4Id: "", tiktokPixelId: "", gtmId: "", clarityId: "", gscVerification: "" };
+  if (!raw || typeof raw !== "object") return out;
+  Object.keys(out).forEach(function(k){
+    let v = String(raw[k] || "").trim();
+    if (k === "ga4Id" || k === "gtmId") v = v.toUpperCase();
+    if (k === "clarityId") v = v.toLowerCase();
+    out[k] = wtFull(patterns[k], v) ? v : "";
+  });
+  return out;
+}
+function wtIds(){ return wtSanitize((SETTINGS && SETTINGS.webtools) || {}); }
+let __wtInit = false;
+function wtLoadScript(src){
+  const sc = document.createElement("script");
+  sc.async = true;
+  sc.src = src;
+  document.head.appendChild(sc);
+  return sc;
+}
+function initWebTools(){
+  if (__wtInit) return; __wtInit = true;
+  try {
+    const w = wtIds();
+    if (w.gscVerification && !document.querySelector("meta[name=google-site-verification]")){
+      const mv = document.createElement("meta");
+      mv.setAttribute("name", "google-site-verification");
+      mv.setAttribute("content", w.gscVerification);
+      document.head.appendChild(mv);
+    }
+    if (w.ga4Id && typeof window.gtag !== "function"){
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function(){ window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", w.ga4Id, { send_page_view: false });
+      wtLoadScript("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(w.ga4Id));
+    }
+    if (w.gtmId && !window.__wtGtm){
+      window.__wtGtm = true;
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
+      wtLoadScript("https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(w.gtmId));
+    }
+    if (w.tiktokPixelId && typeof window.ttq === "undefined"){
+      window.TiktokAnalyticsObject = "ttq";
+      const ttq = window.ttq = window.ttq || [];
+      ttq.methods = ["page", "track", "identify", "instances", "debug", "on", "off", "once", "ready", "alias", "group", "enableCookie", "disableCookie", "holdConsent", "revokeConsent", "grantConsent"];
+      ttq.setAndDefer = function(t, e){ t[e] = function(){ t.push([e].concat(Array.prototype.slice.call(arguments, 0))); }; };
+      for (let i = 0; i < ttq.methods.length; i++) ttq.setAndDefer(ttq, ttq.methods[i]);
+      ttq.instance = function(t){ const e = ttq._i[t] || []; for (let n = 0; n < ttq.methods.length; n++) ttq.setAndDefer(e, ttq.methods[n]); return e; };
+      ttq.load = function(e, n){
+        const r = "https://analytics.tiktok.com/i18n/pixel/events.js";
+        ttq._i = ttq._i || {}; ttq._i[e] = []; ttq._i[e]._u = r;
+        ttq._t = ttq._t || {}; ttq._t[e] = +new Date();
+        ttq._o = ttq._o || {}; ttq._o[e] = n || {};
+        wtLoadScript(r + "?sdkid=" + encodeURIComponent(e) + "&lib=ttq");
+      };
+      ttq.load(w.tiktokPixelId);
+      ttq.page();
+    }
+    if (w.clarityId && typeof window.clarity !== "function"){
+      window.clarity = window.clarity || function(){ (window.clarity.q = window.clarity.q || []).push(arguments); };
+      wtLoadScript("https://www.clarity.ms/tag/" + encodeURIComponent(w.clarityId));
+    }
+  } catch (e){}
+}
+function wtGa(event, params){
+  try { if (typeof window.gtag === "function" && wtIds().ga4Id) window.gtag("event", event, params || {}); } catch (e){}
+}
+function wtTt(event, params){
+  try { if (typeof window.ttq !== "undefined" && window.ttq.track && wtIds().tiktokPixelId) window.ttq.track(event, params || {}); } catch (e){}
+}
+function wtPageView(){
+  wtGa("page_view", { page_location: window.location.href, page_title: document.title });
+}
+function wtViewContent(p){
+  if (!p) return;
+  wtGa("view_item", { currency: "PKR", value: Number(p.price) || 0, items: [{ item_id: String(p.id), item_name: p.name, price: Number(p.price) || 0, quantity: 1 }] });
+  wtTt("ViewContent", { content_id: String(p.id), content_type: "product", content_name: p.name, value: Number(p.price) || 0, currency: "PKR" });
+}
+function wtAddToCart(id, qty){
+  const p = findP(id); if (!p) return;
+  const q = Number(qty) || 1;
+  wtGa("add_to_cart", { currency: "PKR", value: (Number(p.price) || 0) * q, items: [{ item_id: String(p.id), item_name: p.name, price: Number(p.price) || 0, quantity: q }] });
+  wtTt("AddToCart", { content_id: String(p.id), content_type: "product", content_name: p.name, value: (Number(p.price) || 0) * q, currency: "PKR" });
+}
+function wtCheckoutItems(){
+  const entries = checkoutState ? checkoutState.entries : [];
+  return entries.map(function(pair){
+    const pid = parseCartKey(pair[0]).id;
+    const p = findP(pid);
+    return { item_id: String(pid), item_name: p ? p.name : "", price: p ? (Number(p.price) || 0) : 0, quantity: Number(pair[1]) || 1 };
+  });
+}
+function wtInitiateCheckout(){
+  const t = checkoutTotals();
+  const items = wtCheckoutItems();
+  wtGa("begin_checkout", { currency: "PKR", value: Number(t.sub) || 0, items: items });
+  wtTt("InitiateCheckout", { content_ids: items.map(function(i){ return i.item_id; }), value: Number(t.sub) || 0, currency: "PKR" });
+}
+function wtPurchase(orderId, total, lines){
+  const items = (lines || []).map(function(l){ return { item_id: String(l.id), price: Number(l.price) || 0, quantity: Number(l.qty) || 1 }; });
+  wtGa("purchase", { transaction_id: String(orderId), currency: "PKR", value: Number(total) || 0, items: items });
+  wtTt("CompletePayment", { content_ids: items.map(function(i){ return i.item_id; }), value: Number(total) || 0, currency: "PKR" });
 }
 function injectRawHtml(target, html){
   if (!target || !html || !String(html).trim()) return;
@@ -1418,46 +1962,155 @@ function initMetaTracking(){
     const cc = (SETTINGS && SETTINGS.customCode) || {};
     if (cc.head) injectRawHtml(document.head, cc.head);
     if (cc.body) injectRawHtml(document.body, cc.body);
+    initWebTools(); /* [WEB-TOOLS] GA4/TikTok/GTM/Clarity/GSC — ID ho to load, warna kuch nahi. */
     const pid = metaPixelId();
-    if (pid && typeof window.fbq !== "function"){
+    if (pid){
       /* Meta Pixel base code (Meta ka official snippet — verbatim). */
       !function(f,b,e,v,n,t,s){ if(f.fbq) return; n=f.fbq=function(){ n.callMethod ? n.callMethod.apply(n,arguments) : n.queue.push(arguments); }; if(!f._fbq) f._fbq=n; n.push=n; n.loaded=!0; n.version="2.0"; n.queue=[]; t=b.createElement(e); t.async=!0; t.src=v; s=b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t,s); }(window, document, "script", "https://connect.facebook.net/en_US/fbevents.js");
-      try { window.fbq("init", pid); } catch (e){}
+      /* [DEDUP-FIX] Automatic events band — sirf hamaray coded events jayein,
+         bina event ID walay automatic events dedup nahi hotay. autoConfig
+         init se PEHLE set hota hai (Meta docs). */
+      try { window.fbq("set", "autoConfig", false, pid); window.fbq("init", pid); } catch (e){}
     }
+    /* [DEDUP-FIX] Queue flush: init se pehle walay events ab dono taraf
+       SAME eid ke saath. Queue mein PageView pehle se ho to neeche wala
+       initial PageView dobara nahi bhejna (double count). */
+    __metaReady = true;
+    const queued = __metaQueue.splice(0, __metaQueue.length);
+    let queuedPageView = false;
+    queued.forEach(function(q){ if (q.name === "PageView") queuedPageView = true;
+      metaTrack(q.name, q.params, Object.assign({}, q.opts, { eventId: q.eid, url: q.url, time: q.time })); });
     /* Pehli view ka PageView — loadSettings mein ?page= ke baad chalta hai, is liye current view settled hai. */
-    metaPageView();
+    if (!queuedPageView) metaPageView();
   } catch (e){}
 }
-function showPage(id){
-  PAGE_IDS.forEach(pid => { document.getElementById(pid).hidden = pid !== id; }); /* V3.12 FIX F5: PDP par transparent header ke peeche koi hero nahi — white-on-white. lux-pdp class se header ko solid white + dark text milta hai (CSS). Collection page par bhi koi hero nahi, is liye wahi class wahan bhi lagti hai. */ document.body.classList.toggle("lux-pdp", id === "productPage" || id === "collectionPage" || id === "customPage" || id === "cartPage" || id === "checkoutPage" || id === "successPage");
+/* [PDP-SLUG] (2026-12-09): product page clean slug URL - /<slug> (product name se auto). Purana #product/<id> hash abhi bhi chalta hai (backwards compat) - slug path par replace ho jata hai. Store routing (?store= / custom domain) ko path se kuch nahi hota. */
+var SLUG_RESERVED = ["blog","admin","cart","checkout","search","login","api","pages","product","category","categories","home","shop","account","track","order","orders","wishlist","compare","sitemap","robots","shipping-policy","refund-policy","privacy-policy","terms-of-service","contact-us"];
+function slugify(name){ var s = String(name == null ? "" : name).toLowerCase().trim().replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-").replace(/^-+|-+$/g, ""); return s; }
+var SLUG_BY_ID = {}; var ID_BY_SLUG = {};
+function buildSlugMap(){ SLUG_BY_ID = {}; ID_BY_SLUG = {}; var used = {}; PRODUCTS.forEach(function(p){ var s = slugify(p.name); if (!s) s = "product-" + p.id; if (SLUG_RESERVED.indexOf(s) !== -1) s = s + "-" + p.id; while (used[s]) s = s + "-" + p.id; used[s] = true; SLUG_BY_ID[p.id] = s; ID_BY_SLUG[s] = p.id; }); }
+function productSlug(p){ if (p && SLUG_BY_ID[p.id]) return SLUG_BY_ID[p.id]; var s = slugify(p && p.name); return s || ("product-" + (p ? p.id : "0")); }
+function findBySlug(slug){ var id = ID_BY_SLUG[slug]; if (id === undefined || id === null) return null; return findP(id); }
+function pdpSlugPath(){ var seg = String(location.pathname || "/").replace(/^\/+|\/+$/g, ""); if (!seg || seg.indexOf("/") !== -1) return null; if (/\.[a-z0-9]+$/i.test(seg)) return null; if (SLUG_RESERVED.indexOf(seg) !== -1) return null; return seg; }
+function pdpProductUrl(p){ return "/" + productSlug(p) + (location.search || ""); }
+function pdpHomeUrl(){ return "/" + (location.search || ""); }
+function pdpHashId(){ var m = /^#product\/([^\/]+)$/.exec(location.hash || ""); if (!m) return null; if (/^\d+$/.test(m[1])) return +m[1]; var sp = null; try { sp = findBySlug(m[1]); } catch (e) {} return sp ? sp.id : null; }
+function pdpCleanHash(){ try { history.replaceState(null, "", pdpHomeUrl()); } catch (e) {} }
+function pdpPushState(id){ try { var p = findP(id); if (!p) return; var url = pdpProductUrl(p); if ((location.pathname + location.search) === url) return; history.pushState({ pdp: id, view: "product" }, "", url); } catch (e) {} }
+function pdpSetupLoadStack(id){ try { var p = findP(id); if (!p) return; history.replaceState({ pdpHome: true, view: "home", scroll: 0 }, "", pdpHomeUrl()); history.pushState({ pdp: id, view: "product" }, "", pdpProductUrl(p)); } catch (e) {} }
+function pdpBackToShop(){ showHome(); }
+/* [BACKFLOW-STEP1] (2026-12-10): browser back/forward = view stack ko ulta chalaye (checkout -> product/cart -> home-at-saved-scroll). history.state PEHLE (cart/checkout ki apni entries hoti hain, URL wahi rehta hai — Design B), phir slug/hash fallback (purana behaviour — direct load / purane links / state na ho), phir home + scroll restore. scrollRestoration "manual" — browser ki auto-restore hamari restore se takra na jaye. */
+try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
+window.addEventListener("popstate", function(e){
+  var st = null; try { st = (e && e.state) || history.state; } catch (err) {}
+  /* 1) State-first: cart/checkout entries. */
+  if (st && st.view === "checkout"){
+    if (checkoutState && checkoutState.entries && checkoutState.entries.length){ showCheckoutPage(false); return; }
+    if (cartCount()){ renderCart(); showPage("cartPage"); return; }
+    showHomeRestore(); return;
+  }
+  if (st && st.view === "cart"){ renderCart(); showPage("cartPage"); return; }
+  if (st && st.view === "home"){ showHomeRestore(); return; }
+  if (st && st.view === "policy" && st.policy){ openPolicyPage(st.policy, false); return; }
+  if (st && st.view === "category" && st.cat){ openCategoryPage(st.cat, st.label || st.cat, false); return; }
+  if (st && st.view === "blog"){ openBlog(false); return; }
+  if (st && st.view === "blogpost" && st.slug){ openBlogPost(st.slug, false); return; }
+  /* 2) Slug/hash fallback (purana behaviour). */
+  var bp2 = blogPath(); if (bp2){ if (bp2.list) openBlog(false); else openBlogPost(bp2.slug, false); return; }
+  var polKey = policySlugPath(); if (polKey){ openPolicyPage(polKey, false); return; }
+  var catSlug = categorySlugPath(); if (catSlug !== null){ var catName = findCategoryBySlug(catSlug); if (catName){ openCategoryPage(catName, catName, false); return; } }
+  var slug = pdpSlugPath(); if (slug !== null){ var sp = null; try { sp = findBySlug(slug); } catch (err2) {} if (sp){ openProduct(sp.id, false); return; } }
+  var id = pdpHashId(); if (id !== null) { var p = null; try { p = findP(id); } catch (err3) {} if (p) { openProduct(id, false); return; } }
+  /* 3) Warna home — usi scroll position par jahan se gaye thay. */
+
+  showHomeRestore();
+});
+                     function showPage(id){
+  /* [BACKFLOW-STEP1] (2026-12-10): home se kahin aur jate waqt home ki scroll position save karein — back button par usi jagah wapas aane ke liye. Sirf home se nikalte waqt (homeView abhi visible ho). */
+  if (id !== "homeView"){ var __hv = document.getElementById("homeView"); if (__hv && !__hv.hidden) __saveHomeScroll(); }
+  if (id !== "productPage"){ stopLiveTicker(); clearProductSeo(); if (id === "cartPage" || id === "checkoutPage" || id === "successPage") resetStoreTitle(); } /* [PRODUCT-SEO] PDP se nikalte hi product meta/schema hata dein */
+  PAGE_IDS.forEach(pid => { document.getElementById(pid).hidden = pid !== id; }); /* V3.12 FIX F5: PDP par transparent header ke peeche koi hero nahi — white-on-white. lux-pdp class se header ko solid white + dark text milta hai (CSS). Collection page par bhi koi hero nahi, is liye wahi class wahan bhi lagti hai. */ document.body.classList.toggle("lux-pdp", id === "productPage" || id === "collectionPage" || id === "customPage" || id === "policyPage" || id === "cartPage" || id === "checkoutPage" || id === "successPage"); /* [CATEGORY-STEP3] (2026-12-10): category menu bar sirf home + cart par — product + checkout par #catNav chhupa dein. Har view change yahin se guzarta hai (in-app, back/forward, direct load, refresh), is liye ek hi jagah kaafi hai. */ document.body.classList.toggle("no-catnav", id === "productPage" || id === "checkoutPage");
   if (id !== "homeView") window.scrollTo({ top: 0 });
   if (typeof updatePdpSticky === "function") updatePdpSticky();
+  if (typeof updateBackTop === "function") updateBackTop();
+  if (typeof updateCartFloat === "function") updateCartFloat();
   if (PAGE_TRACK[id]) trackPage(PAGE_TRACK[id]);
   metaPageView(); /* V5 Phase 5: Meta PageView (har view par). */
 }
-function showHome(){ showPage("homeView"); window.scrollTo({ top: 0 }); updateLuxNav(); }
+/* [PILL-HIGHLIGHT-FIX] (2026-12-12): homepage par wapas aane par category
+   pill "All" par reset ho. Category page activeCat ko category par set
+   kar deta hai; back chain (category -> product -> back -> back) se
+   homepage aane par purani category highlighted reh jati thi, halanke
+   grid/title "All" thay. Sirf tab reset karein jab activeCat asal
+   category ho — homepage ke apne filter (budget / New Arrivals,
+   activeCat "All") ko bilkul na chheerein, taa ke back par wahi filter
+   aur scroll restore bacha rahe. showPage("homeView") ke BAAD chalta
+   hai: renderCats ka setupCatRail width measure karta hai, hidden
+   homepage par render karne se slider ke duplicate tiles ur jate. */
+function resetHomeCatPill(){
+  if (activeCat === "All") return;
+  activeCat = "All"; maxPrice = null; gridShown = 50;
+  renderCats(); renderGrid();
+}
+function showHome(){ showPage("homeView"); resetHomeCatPill(); window.scrollTo({ top: 0 }); updateLuxNav(); pdpCleanHash(); resetStoreTitle(); }
+
+/* [BACKFLOW-STEP1] (2026-12-10): back-navigation helpers — home scroll save/restore + cart/checkout history entries. showHome() waisa hi hai jaisa tha (in-app buttons ke liye top par); back button ke liye showHomeRestore() hai. */
+var __homeScrollY = 0;
+function __saveHomeScroll(){
+  try {
+    __homeScrollY = window.scrollY || 0;
+    var st = null; try { st = history.state; } catch (e) {}
+    /* Sirf home entry par replaceState — product/cart/checkout entry ki state kabhi na bigaadein (direct-load product par state {pdp} hoti hai). */
+    if (!st || st.view === "home" || st.pdpHome) history.replaceState({ view: "home", scroll: __homeScrollY }, "", location.pathname + location.search);
+  } catch (e) {}
+}
+function showHomeRestore(){
+  resetStoreTitle();
+  var y = 0;
+  try { var st = history.state; if (st && typeof st.scroll === "number" && isFinite(st.scroll)) y = Math.max(0, st.scroll); } catch (e) {}
+  showPage("homeView");
+  resetHomeCatPill();
+  window.scrollTo({ top: y });
+  updateLuxNav();
+  /* Ek rAF baad dobara lagayein — render/layout shift ho to position na bigde. */
+  try { requestAnimationFrame(function(){ try { var hv = document.getElementById("homeView"); if (hv && !hv.hidden) window.scrollTo({ top: y }); } catch (e2) {} }); } catch (e3) {}
+  /* URL abhi bhi kisi slug par ho (unknown-slug fallback) to home URL par le aao. Normal back case mein URL pehle se "/" hai — replaceState nahi chalta aur scroll state bachta hai. */
+  try { if (String(location.pathname || "/").replace(/^\/+|\/+$/g, "") !== "") pdpCleanHash(); } catch (e4) {}
+}
+function __pushViewState(st){
+  /* Cart/checkout ki apni history entry — URL NA badlein (Design B): aaj bhi cart/checkout par URL wahi rehta hai (product slug / home), aur refresh ka behaviour bilkul waisa hi rehta hai jaisa aaj hai. Sirf state se view pehchana jata hai. */
+  try { history.pushState(st, "", location.pathname + location.search); } catch (e) {}
+}
+function openCartPage(){
+  renderCart();
+  var fromPdp = null;
+  try { var pp = document.getElementById("productPage"); if (pp && !pp.hidden && typeof pdpId === "number") fromPdp = pdpId; } catch (e) {}
+  __saveHomeScroll();
+  __pushViewState({ view: "cart", pdp: fromPdp });
+  showPage("cartPage");
+}
 
 /* ---------- Product page ---------- */
 function dateText(days){
   const d = new Date(); d.setDate(d.getDate() + days);
   return d.toLocaleDateString("en-PK", { weekday: "short", day: "numeric", month: "short" });
 }
-function openProduct(id){
+function openProduct(id, push){
   const p = findP(id); if (!p) return;
   pdpId = id; pdpQty = 1;
-  $("#pdpImg").src = imgSrc(p.img || ""); $("#pdpImg").alt = p.name;
-  $("#pdpThumb").src = imgSrc(p.img || ""); $("#pdpThumb").alt = p.name;
-  /* V3.12: PDP thumbnails products.gallery se. TAMAM thumbnails (pehli #pdpThumb bhi) click par MAIN image badalti hain — lightbox sirf main image (#pdpImg) ke click par khulta hai. */
-  const galImgs = [String(p.img || "").trim(), ...galleryOf(p)].filter(Boolean);
-  const thumbsBox = document.querySelector(".pdp-thumbs");
-  const setPdpMain = (u, el) => { const m = $("#pdpImg"); if (m) m.src = safeUrl(u); if (thumbsBox) thumbsBox.querySelectorAll("img").forEach(x => x.classList.toggle("on", x === el)); };
-  const firstThumb = $("#pdpThumb");
-  if (firstThumb){ firstThumb.classList.add("on"); firstThumb.onclick = () => setPdpMain(galImgs[0], firstThumb); }
-  if (thumbsBox){ thumbsBox.querySelectorAll("[data-gal-thumb]").forEach(x => x.remove()); galImgs.slice(1).forEach(u => { const im = document.createElement("img"); im.src = safeUrl(u); im.alt = ""; im.dataset.galThumb = "1"; im.onclick = () => setPdpMain(u, im); thumbsBox.appendChild(im); }); }
+  applyProductSeo(p); /* [PRODUCT-SEO] title + meta + og + JSON-LD */
+
+  $("#pdpImg").src = imgSrc(p.img || ""); $("#pdpImg").alt = productAlt(p);
+   /* [PDP-REDESIGN] (2026-12-08): PDP gallery — dots + finger swipe + auto-slide (card-gallery V3.6 pattern). Thumbnail strip hata di — user: dots hone chahiye, thumbnail nahi. */
+   const galImgs = [String(p.img || "").trim(), ...galleryOf(p)].filter(Boolean);
+   pdpGalImgs = galImgs; pdpGalIdx = 0;
+   const dotsBox = $("#pdpDots");
+   if (dotsBox){ dotsBox.querySelectorAll("[data-pdp-dot]").forEach(x => x.remove()); galImgs.forEach((u, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.pdpDot = String(i); b.className = i === 0 ? "on" : ""; b.setAttribute("aria-label", "Image " + (i + 1)); b.onclick = () => { pdpGalShow(i); pdpGalStart(); }; dotsBox.appendChild(b); }); dotsBox.hidden = galImgs.length < 2; }
+   pdpGalShow(0); pdpGalStart();
   $("#pdpCrumbCat").textContent = p.cat;
   $("#pdpCrumbName").textContent = p.name;
   $("#pdpTitle").textContent = p.name;
-  $("#pdpRating").innerHTML = `${stars(p.rating)} <small>${ratingOf(p).toFixed(1)} (${reviewsOf(p)}+ Reviews)</small>`;
+  $("#pdpRating").innerHTML = `${stars(ratingOf(p))} <small>${ratingOf(p).toFixed(1)} (${reviewsOf(p)}+ Reviews)</small>`;
   const pct = effectivePct(p);
   const save = Number(p.old) > Number(p.price) ? Number(p.old) - Number(p.price) : 0;
   let pill = "";
@@ -1465,9 +2118,35 @@ function openProduct(id){
   else if (pct) pill = `<span class="save-pill">-${pct}% OFF</span>`;
   const isOut = p.stock === "out";
   $("#pdpPrice").innerHTML = `<strong>${fmt(p.price)}</strong>${save ? `<del>${fmt(p.old)}</del>` : ""}${pill}${isOut ? `<span class="save-pill oos-pill">OUT OF STOCK</span>` : ""}`;
+   /* [PDP-REDESIGN] (2026-12-08): image corner badges — BEST SELLER jab product featured ho (admin ka "Featured (Best Sellers mein pehle)" flag); % OFF jab effectivePct > 0. */
+   const _bsBadge = $("#pdpBadgeBest"); if (_bsBadge) _bsBadge.hidden = !p.featured;
+   const _offBadge = $("#pdpBadgeOff"); if (_offBadge){ if (pct > 0){ _offBadge.textContent = "-" + pct + "%"; _offBadge.hidden = false; } else _offBadge.hidden = true; }
   const pdpAddBtn = $("#pdpAdd"), pdpOrderBtn = $("#pdpOrder");
   pdpAddBtn.disabled = isOut; pdpAddBtn.textContent = isOut ? "OUT OF STOCK" : "ADD TO CART";
   pdpOrderBtn.disabled = isOut; pdpOrderBtn.innerHTML = isOut ? "OUT OF STOCK" : `${icon("lock", "ic-inline")} ORDER NOW`;
+  /* [LIVE-COUNTER] (2026-12-08): live counters + stock line — admin-controlled (SETTINGS.live_*). */
+   var _lc = liveCfg();
+  var _ll = $("#pdpLiveLine"), _sl = $("#pdpStockLine");
+   if (!_lc.show){
+        if (_ll) _ll.hidden = true;
+      if (_sl) _sl.hidden = true;
+   } else {
+        if (_ll) _ll.hidden = false;
+      liveSold = liveSeeded(p.id, _lc.soldMin, _lc.soldMax, 0);
+      liveVisiting = liveSeeded(p.id, _lc.viewMin, _lc.viewMax, 101);
+    countUpNum($("#pdpSold"), liveSold);
+    countUpNum($("#pdpVisiting"), liveVisiting);
+      /* Stock line: per-product items_left (products.options.items_left, 1-100) likha ho to wahi dikhega; warna seeded display number [1, stockLimit] (sold/viewing jaisa). Product model mein asli stock quantity nahi hai (p.stock sirf "in"/"out" hai) — sirf in-stock products par. */
+      if (_sl){
+           if (_lc.stockShow && p.stock !== "out"){
+        var _leftEl = $("#pdpStockLeft");
+              if (_leftEl) _leftEl.textContent = (p.options && typeof p.options.items_left === "number" && isFinite(p.options.items_left)) ? Math.max(1, Math.min(100, Math.floor(p.options.items_left))) : liveSeeded(p.id, 1, _lc.stockLimit, 202);
+              _sl.hidden = false;
+           } else {
+                _sl.hidden = true;
+           }
+      }
+   }
   $("#pdpFee").innerHTML = `${delivText(p)} <span class="pdp-fee-days">• 3–5 working days</span>`;
   /* Stock indicator (products.stock field se). */
   const stockEl = $("#pdpStock");
@@ -1498,7 +2177,8 @@ function openProduct(id){
   $("#pdpD1").textContent = dateText(0);
   $("#pdpD2").textContent = dateText(1);
   $("#pdpD3").textContent = `${dateText(3)} – ${dateText(5)}`;
-  $("#pdpDesc").innerHTML = descHtml(p.desc);
+  $("#pdpDesc").innerHTML = descHtml(p.desc) + '<p style="margin-top:12px">' + esc(p.name) + ' online Pakistan mein ' + esc(SETTINGS.store_name || "hamare store") + ' par sirf ' + fmt(p.price) + ' mein | Cash on Delivery available hai, payment parcel milne par karein. ' + (p.cat ? esc(p.cat) + ' category ka ye product quality checked hai aur poore Pakistan mein delivery hoti hai.' : 'Quality checked product, poore Pakistan mein delivery.') + '</p>';
+  renderPdpReviews(p); /* [REVIEWS] */
   const related = PRODUCTS.filter(x => x.cat === p.cat && x.id !== p.id).slice(0, 4);
   const wrap = $("#relatedWrap");
   wrap.innerHTML = related.map(x => cardHTML(x, { buyOnly: true })).join("");
@@ -1506,10 +2186,121 @@ function openProduct(id){
   /* V3.12: Luxury PDP par Disclaimer + delivery lines + badges dikhayein (admin toggle showDisclaimer, default ON). */
   if (isLuxury()){ const showDisc = SETTINGS.showDisclaimer !== false; document.body.classList.toggle("lux-no-disclaimer", !showDisc); ["pdpDisclaimer", "pdpDeliveryLines", "pdpBadges"].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = !showDisc; }); }
   showPage("productPage"); updateLuxNav();
+   /* [PDP-ROUTING] (2026-12-08): product kholne par history entry — back button homepage par jaye. Restore (popstate / load) se khole to push=false, dobara entry na bane. */
+   if (push !== false) pdpPushState(id);
   metaViewContent(p); /* V5 Phase 5: Meta ViewContent. */
   watchReveals();
+  startLiveTicker();
+   pdpMegaStart();
 }
-/* V3.12: fabricated live counters (liveSold/liveVisiting) DELETE — Asim Jofa par koi live counter nahi. */
+/* Tapkart Bug 3 fix (2026-12-08): live counters wapas (V3.12 mein delete hue thay — Asim Jofa ke liye hataye gaye thay; Tapkart par user ne wapas mangaye). Sold + viewing now, per-product seeded values, modern animation ke saath. */
+function flashNum(el){
+  if (!el) return;
+  el.classList.remove("tick");
+  void el.offsetWidth;
+  el.classList.add("tick");
+}
+function countUpNum(el, target){
+  if (!el) return;
+  target = Number(target) || 0;
+  if (document.body.classList.contains("no-anim") || (typeof REDUCED_MOTION !== "undefined" && REDUCED_MOTION)){ el.textContent = target.toLocaleString("en-PK"); return; }
+  var start = null, dur = 700, from = 0;
+  function step(ts){
+    if (!start) start = ts;
+    var k = Math.min(1, (ts - start) / dur);
+    var eased = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(from + (target - from) * eased).toLocaleString("en-PK");
+    if (k < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+/* [LIVE-COUNTER] (2026-12-08): ticker uses admin config — sold sirf upar jata hai (1..step per tick, soldMax par cap); viewing -step..+step random-walk, [viewMin, viewMax] mein. */
+   function startLiveTicker(){
+        stopLiveTicker();
+      var cfg = liveCfg();
+      if (!cfg.show) return;
+      liveTimer = setInterval(() => {
+    const visEl = $("#pdpVisiting");
+    const soldEl = $("#pdpSold");
+    if (!visEl || !soldEl || $("#productPage").hidden){ stopLiveTicker(); return; }
+      var step = cfg.step;
+      var dv = Math.floor(Math.random() * (2 * step + 1)) - step;
+      if (dv === 0) dv = Math.random() < 0.5 ? -1 : 1;
+      liveVisiting = Math.min(cfg.viewMax, Math.max(cfg.viewMin, liveVisiting + dv));
+      visEl.textContent = liveVisiting;
+      flashNum(visEl);
+      if (Math.random() < 0.25){
+           liveSold = Math.min(cfg.soldMax, liveSold + 1 + Math.floor(Math.random() * step));
+         soldEl.textContent = liveSold.toLocaleString("en-PK");
+         flashNum(soldEl);
+      }
+   }, cfg.intervalSec * 1000);
+}
+function stopLiveTicker(){
+  if (liveTimer){ clearInterval(liveTimer); liveTimer = null; }
+}
+/* [PDP-REDESIGN] (2026-12-08): PDP gallery — dots + finger swipe + auto-slide (card-gallery V3.6 pattern, 30px swipe threshold, 4s auto-slide). */
+function pdpGalShow(i){
+   if (!pdpGalImgs.length) return;
+   const n = (i + pdpGalImgs.length) % pdpGalImgs.length;
+   pdpGalIdx = n;
+   const m = $("#pdpImg"); if (m) m.src = safeUrl(pdpGalImgs[n]);
+   const dotsBox = $("#pdpDots");
+   if (dotsBox) dotsBox.querySelectorAll("[data-pdp-dot]").forEach((d, j) => d.classList.toggle("on", j === n));
+}
+function pdpGalStart(){
+   pdpGalStop();
+   if (pdpGalImgs.length < 2) return;
+   pdpGalTimer = setInterval(() => {
+      if (document.hidden || SETTINGS.animations === false || REDUCED_MOTION) return;
+      if ($("#productPage").hidden){ pdpGalStop(); return; }
+      pdpGalShow(pdpGalIdx + 1);
+   }, 4000);
+}
+function pdpGalStop(){ if (pdpGalTimer){ clearInterval(pdpGalTimer); pdpGalTimer = null; } }
+/* [MEGA-SALE] (2026-12-10): Mega Sale countdown — target: SETTINGS.mega_sale_end (ISO date, admin Settings se set) ho to wohi; warna aaj raat 23:59:59 (rolling "ends tonight"). Fixed date guzar jaye to bar chhup jata hai; rolling har raat reset hota hai. % OFF / Save badge PDP ke discount rules (effectivePct, 90 cap) se banta hai — koi fake discount nahi. */
+function pdpMegaStart(){
+   pdpMegaStop();
+   const bar = $("#pdpMegaBar"), tEl = $("#pdpMegaTimer");
+   if (!bar ||!tEl) return;
+   let end = null, fixed = false;
+   try { const raw = (typeof SETTINGS!== "undefined" && SETTINGS)? SETTINGS.mega_sale_end: null; const d = raw? new Date(raw): null; if (d && isFinite(d.getTime())){ end = d; fixed = true;}} catch (e) {}
+   if (!end){ end = new Date(); end.setHours(23, 59, 59, 999);}
+   pdpMegaEnd = end; pdpMegaFixed = fixed;
+   bar.hidden = false;
+   /* [MEGA-SALE] (2026-12-10): Zeebay-style % OFF / Save badge — PDP ke discount rules se (effectivePct, 90 cap; Save = old - price). Koi discount na ho to badge chhupa rehta hai. */
+   var _off = $("#pdpMegaOff"), _offPct = $("#pdpMegaOffPct"), _offSave = $("#pdpMegaOffSave");
+   if (_off){
+      var _mp = null;
+      try { _mp = (typeof pdpId !== "undefined" && pdpId != null) ? findP(pdpId) : null; } catch (e) {}
+      var _pct = _mp ? effectivePct(_mp) : 0;
+      var _save = (_mp && Number(_mp.old) > Number(_mp.price)) ? (Number(_mp.old) - Number(_mp.price)) : 0;
+      if (_pct > 0){
+         if (_offPct) _offPct.textContent = _pct + "% OFF";
+         if (_offSave){ if (_save > 0){ _offSave.textContent = "Save " + fmt(_save); _offSave.hidden = false; } else { _offSave.hidden = true; } }
+         _off.hidden = false;
+      } else {
+         _off.hidden = true;
+      }
+   }
+   const tick = () => {
+      if ($("#productPage").hidden){ pdpMegaStop(); return;}
+      let ms = pdpMegaEnd.getTime() - Date.now();
+      if (ms <= 0){
+         if (pdpMegaFixed){ bar.hidden = true; pdpMegaStop(); return;}
+         const nx = new Date(); nx.setHours(23, 59, 59, 999); pdpMegaEnd = nx; ms = pdpMegaEnd.getTime() - Date.now();
+      }
+      const s = Math.floor(ms / 1000);
+      const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+      const ss = String(s % 60).padStart(2, "0");
+      tEl.textContent = hh + ":" + mm + ":" + ss;
+   };
+   tick();
+   if (!bar.hidden) pdpMegaTimer = setInterval(tick, 1000);
+}
+function pdpMegaStop(){ if (pdpMegaTimer){ clearInterval(pdpMegaTimer); pdpMegaTimer = null;}}
+
 /* product_fields (admin-defined) — product record mein `custom` object ho to
    usi se values; storage na ho to section chhupa rehta hai (koi error nahi). */
 function renderPdpCustomFields(p){
@@ -1537,14 +2328,26 @@ function renderPdpCustomFields(p){
     img.classList.add("zooming");
   });
   wrap.addEventListener("mouseleave", () => img.classList.remove("zooming"));
+   /* [PDP-REDESIGN] (2026-12-08): PDP image finger swipe — card-gallery jaisa 30px threshold; swipe ke baad auto-slide dobara chalu; swipe ke foran baad click (lightbox) ignore hota hai. */
+   let pdpSwipedAt = 0;
+   let pdpSwipeX = null;
+   wrap.addEventListener("touchstart", e => { pdpSwipeX = e.touches[0].clientX;}, { passive: true});
+   wrap.addEventListener("touchend", e => {
+      if (pdpSwipeX === null) return;
+      const dx = e.changedTouches[0].clientX - pdpSwipeX;
+      if (Math.abs(dx) > 30){ pdpSwipedAt = Date.now(); pdpGalShow(pdpGalIdx + (dx < 0? 1: -1)); pdpGalStart();}
+      pdpSwipeX = null;
+   }, { passive: true});
+   
   const openLb = () => {
     const lb = $("#pdpLightbox"), li = $("#pdpLightboxImg");
     if (!lb || !li || !img.src) return;
+     if (Date.now() - pdpSwipedAt < 350) return;
     li.src = img.src; li.alt = img.alt || "";
     lb.hidden = false;
   };
   img.addEventListener("click", openLb);
-  /* #pdpThumb lightbox NAHI kholta — tamam thumbnails sirf main image badalti hain (openProduct mein bandha hai); lightbox sirf main image (#pdpImg) ke click par khulta hai. */
+  /* Dots/swipe sirf main image badalte hain (openProduct mein bandha hai); lightbox sirf main image (#pdpImg) ke click par khulta hai — swipe ke foran baad click ignore hota hai. */
   const closeLb = () => { const lb = $("#pdpLightbox"); if (lb) lb.hidden = true; };
   const lbEl = $("#pdpLightbox");
   if (lbEl) lbEl.addEventListener("click", closeLb);
@@ -1558,14 +2361,16 @@ function updatePdpSticky(){
   if (!bar) return;
   const show = !$("#productPage").hidden && window.scrollY > 560;
   bar.classList.toggle("show", show);
+  /* [WA-STICKY-FIX] (2026-12-13): sticky bar aaye to WhatsApp float oopar
+     uth jaye — warna wo BUY NOW button ke oopar aa kar click rok deta tha. */
+  document.body.classList.toggle("pdp-sticky-on", show);
   /* V3.3: buy bar aate hi dikhta hua popup hata do (timers chalte rehte hain,
      agli cycle waise hi aayegi) — popup kabhi buy buttons par nahi chadhega. */
   if (show && typeof spEl !== "undefined" && spEl) spEl.classList.remove("show");
 }
 window.addEventListener("scroll", updatePdpSticky, { passive: true });
 
-$("#pdpBack").onclick = showHome;
-$("#crumbHome").onclick = showHome;
+$("#crumbHome").onclick = pdpBackToShop;
 $("#pdpCrumbCat").onclick = () => { const p = findP(pdpId); if (p) setFilter({ cat: p.cat, maxPrice: null }); };
 /* F-4: PDP qty 1–99 clamp (stepper buttons bhi usi hisaab se disable). */
 function syncPdpQty(){
@@ -1618,9 +2423,11 @@ function setQty(key, q){
   if (q <= 0) delete cart[key]; else cart[key] = Math.min(99, q); /* F-4: qty cap 1–99 */
   saveCart(); renderCart();
 }
+function updateCartFloat(n){ var b=document.getElementById("cartFloat"); if(!b) return; if(n===undefined) n=cartCount(); var hide=["cartPage","checkoutPage","successPage"].some(function(id){ var el=document.getElementById(id); return el && !el.hidden; }); b.hidden = !(n>0) || hide; b.innerHTML = "Cart ("+n+") &bull; Checkout &rarr;"; b.onclick = function(){ openCartPage(); }; }
 function renderCart(){
   const n = cartCount();
   $("#cartCount").textContent = n;
+  updateCartFloat(n);
   const entries = cartEntries();
   $("#cartEmptyMsg").hidden = entries.length !== 0;
   $("#cartRows").innerHTML = entries.map(([k,q]) => { const { id, size, color } = parseCartKey(k); const p = findP(id);
@@ -1629,7 +2436,7 @@ function renderCart(){
     if (!p || p.active === false) return `<div class="cart-row"><div><h3>Product ab available nahi hai</h3><p>Ye product store se hata diya gaya hai.</p><div class="cart-controls"><button class="remove-link" type="button" data-crem="${esc(k)}">Remove</button></div></div></div>`;
     const vt = variantText({ size, color });
     return `<div class="cart-row">
-      <img src="${imgSrc(p.img || "")}" alt="${esc(p.name)}" loading="lazy" width="800" height="800">
+      <img src="${imgSrc(p.img || "")}" alt="${esc(productAlt(p))}" loading="lazy" width="800" height="800">
       <div><h3>${esc(p.name)}</h3><p>${fmt(p.price)} each • ${delivText(p)}</p>${vt ? `<p class="cart-variant">${esc(vt)}</p>` : ""}
         <div class="cart-controls"><button class="qty-btn" type="button" data-cdec="${esc(k)}">−</button><strong>${q}</strong><button class="qty-btn" type="button" data-cinc="${esc(k)}"${q >= 99 ? " disabled" : ""}>+</button><button class="remove-link" type="button" data-crem="${esc(k)}">Remove</button></div>
       </div><strong class="line-total">${fmt(Number(p.price) * q)}</strong>
@@ -1645,7 +2452,7 @@ function renderCart(){
   $("#cpTotal").textContent = fmt(sub + fee);
   $("#cpCheckoutBtn").disabled = !n; updateLuxNav();
 }
-$("#cartBtn").onclick = () => { renderCart(); showPage("cartPage"); };
+$("#cartBtn").onclick = () => { openCartPage(); };
 $("#backFromCart").onclick = showHome;
 $("#cpCheckoutBtn").onclick = () => {
   if (!cartCount()) return;
@@ -1665,7 +2472,7 @@ function checkoutTotals(){
 function renderCheckoutSummary(){
   const entries = checkoutState ? checkoutState.entries : [];
   $("#coItems").innerHTML = entries.map(([k,q]) => { const { id, size, color } = parseCartKey(k); const p = findP(id); if (!p) return ""; const vt = variantText({ size, color });
-    return `<div class="co-item"><img src="${imgSrc(p.img || "")}" alt="${esc(p.name)}" loading="lazy" width="200" height="200"><div class="co-item-info"><h4>${esc(p.name)}</h4><p>${fmt(p.price)} × ${q} • ${delivText(p)}</p>${vt ? `<p class="cart-variant">${esc(vt)}</p>` : ""}</div><strong>${fmt(Number(p.price) * q)}</strong></div>`;
+    return `<div class="co-item"><img src="${imgSrc(p.img || "")}" alt="${esc(productAlt(p))}" loading="lazy" width="200" height="200"><div class="co-item-info"><h4>${esc(p.name)}</h4><p>${fmt(p.price)} × ${q} • ${delivText(p)}</p>${vt ? `<p class="cart-variant">${esc(vt)}</p>` : ""}</div><strong>${fmt(Number(p.price) * q)}</strong></div>`;
   }).join("");
   const { sub, fee, discount, total } = checkoutTotals();
   $("#coSubtotal").textContent = fmt(sub);
@@ -1745,13 +2552,12 @@ function renderCheckoutFields(){
   }).join("");
   wrap.hidden = fields.length === 0;
 }
-function showCheckoutPage(){ renderCheckoutFields(); renderCheckoutSummary(); showPage("checkoutPage"); metaInitiateCheckout(); /* V5 Phase 5: Meta InitiateCheckout. */ }
+function showCheckoutPage(push){ renderCheckoutFields(); renderCheckoutSummary(); if (push !== false){ __saveHomeScroll(); var _cs = { view: "checkout", source: (checkoutState && checkoutState.source) || "cart", pdp: null }; if (_cs.source === "buynow" && checkoutState && checkoutState.entries && checkoutState.entries.length){ try { _cs.pdp = parseCartKey(checkoutState.entries[0][0]).id; } catch (e) {} } __pushViewState(_cs); } showPage("checkoutPage"); metaInitiateCheckout(); /* V5 Phase 5: Meta InitiateCheckout. */ }
 function buyNow(id, qty, variant){
   if (!findP(id)) return;
   checkoutState = { source: "buynow", entries: [[cartKey(id, variant), qty]] };
   showCheckoutPage();
 }
-$("#backToShop").onclick = showHome;
 $("#continueBtn").onclick = showHome;
 /* F-22: Retry — stale idempotency key clear karke nayi key se dobara submit. */
 const _idemRetryBtn = $("#idemRetryBtn");
@@ -2004,6 +2810,21 @@ $("#checkoutForm").onsubmit = async e => {
   const ci = $("#couponInput"); if (ci) ci.value = "";
   const cm = $("#couponMsg"); if (cm) cm.textContent = "";
   renderCouponUI();
+  /* [WA-MESSAGE] Success page WhatsApp confirm button: number ho aur
+     [WA-TOGGLE] admin toggle on ho to dikhe, message admin template ya
+     default se, order ki asal maloomat ke saath. */
+  try {
+    var _waBtn = document.getElementById("successWaBtn");
+    var _waDigits = waDigits();
+    if (_waBtn && _waDigits && (SETTINGS.waMessages || {}).confirmEnabled !== false){
+      var _tpl = String((SETTINGS.waMessages || {}).orderConfirm || "").trim() || waDefaultOrderMsg();
+      var _items = serverLines.map(function(l){ return (l.name || "Item") + " x" + (l.qty || 1); }).join(", ");
+      var _msg = waRenderTemplate(_tpl, { store: SETTINGS.store_name || "", order_id: serverOrder.order_id, name: String(f.get("name") || "").trim(), total: fmt(serverTotal), items: _items });
+      _waBtn.href = "https://wa.me/" + _waDigits + "?text=" + encodeURIComponent(_msg);
+      _waBtn.hidden = false;
+    } else if (_waBtn){ _waBtn.hidden = true; }
+  } catch (e2) {}
+  acMarkRecovered(String(f.get("phone") || ""), serverOrder.order_id); /* [ABANDONED-CART] */
   e.target.reset();
   $("#successText").textContent = "Shukriya! Aapka order save ho gaya hai — hum jald call karke confirm karein ge.";
   $("#successOrderId").textContent = "Order #" + serverOrder.order_id + " • Total (COD): " + fmt(serverTotal);
@@ -2018,49 +2839,177 @@ $("#checkoutForm").onsubmit = async e => {
   metaPurchase(serverOrder.order_id, serverTotal, serverLines, serverOrder.meta_tracking_token || null);
 };
 
-/* ---------- V3 Part B: Order tracking (customer) ----------
-   Sirf order ID + phone se status milta hai — naam/address kabhi
-   public nahi hote. Server par get_order_status RPC phone verify
-   karke hi row deta hai; galat phone par zero rows. */
-function openTrackModal(){
-  const m = $("#trackModal");
-  if (!m) return;
-  $("#trackResult").innerHTML = "";
-  m.classList.add("open");
+/* [ABANDONED-CART] (2026-12-12): checkout par mobile number likhte hi cart
+   chupke se server par save (admin "Adhoore Cart" list ke liye). Sirf
+   checkout page par, sirf sahi PK mobile par, debounced. Har fail silent
+   hai — checkout kabhi nahi rukta. Order ho jaye to recovered mark. */
+var _acTimer = null;
+var _acLastSig = "";
+function acNormalizePhone(v){
+  var d = String(v || "").replace(/[^0-9]/g, "");
+  if (/^03[0-9]{9}$/.test(d)) d = "92" + d.slice(1);
+  return /^923[0-9]{9}$/.test(d) ? d : "";
 }
-function closeTrackModal(){ const m = $("#trackModal"); if (m) m.classList.remove("open"); }
-const _trackLink = document.getElementById("trackOrderLink");
-if (_trackLink) _trackLink.onclick = e => { e.preventDefault(); openTrackModal(); };
-const _trackBtn = document.getElementById("trackOrderBtn");
-if (_trackBtn) _trackBtn.onclick = openTrackModal;
-const _trackClose = document.getElementById("trackCloseBtn");
-if (_trackClose) _trackClose.onclick = closeTrackModal;
-const _trackModal = document.getElementById("trackModal");
-if (_trackModal) _trackModal.addEventListener("click", e => { if (e.target.id === "trackModal") closeTrackModal(); });
-const _trackForm = document.getElementById("trackForm");
-if (_trackForm) _trackForm.onsubmit = async e => {
-  e.preventDefault();
-  const res = $("#trackResult");
-  const oid = parseInt($("#trackOrderId").value.trim(), 10);
-  const phone = $("#trackPhone").value.trim();
-  if (!oid || !phone){ res.innerHTML = `<p class="form-error">Order ID aur phone number dono lazmi hain.</p>`; return; }
-  res.innerHTML = `<p class="muted center">Check ho raha hai…</p>`;
+function acRpc(name, body){
   try {
-    const { data, error } = await sb.rpc("get_order_status", { p_order_id: oid, p_phone: phone });
-    if (error) throw error;
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row){ res.innerHTML = `<p class="form-error">Order nahi mila — ID ya phone number dobara check karein.</p>`; return; }
-    const d = new Date(row.created_at).toLocaleString("en-PK", { day: "numeric", month: "short", year: "numeric" });
-    res.innerHTML = `<div class="track-card">
-      <p><strong>Order #${oid}</strong> — <span class="pill">${escapeHtml(row.status)}</span></p>
-      <p>Total: <strong>${fmt(row.total)}</strong> • Items: <strong>${row.item_count}</strong> • Date: ${escapeHtml(d)}</p>
-      ${row.tracking_note ? `<p class="track-note"><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg> ${escapeHtml(row.tracking_note)}</p>` : ""}
-    </div>`;
-  } catch (err) {
-    res.innerHTML = `<p class="form-error">Track nahi ho saka — thori der baad dobara try karein.</p>`;
+    fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body), keepalive: true
+    }).catch(function(){});
+  } catch (e) {}
+}
+function acSaveAbandoned(){
+  try {
+    if (!STORE_ID || !checkoutState || !checkoutState.entries || !checkoutState.entries.length) return;
+    var form = document.getElementById("checkoutForm");
+    if (!form) return;
+    var phone = acNormalizePhone(form.elements.phone ? form.elements.phone.value : "");
+    if (!phone) return;
+    var items = checkoutState.entries.map(function(en){
+      var parsed = parseCartKey(en[0]);
+      var line = { id: parsed.id, qty: Number(en[1]) || 1 };
+      if (parsed.size) line.size = parsed.size;
+      if (parsed.color) line.color = parsed.color;
+      return line;
+    }).filter(function(l){ return l.id > 0; });
+    if (!items.length) return;
+    var name = form.elements.name ? String(form.elements.name.value || "").trim() : "";
+    var city = form.elements.city ? String(form.elements.city.value || "").trim() : "";
+    var sig = phone + "|" + name + "|" + city + "|" + JSON.stringify(items);
+    if (sig === _acLastSig) return;
+    _acLastSig = sig;
+    acRpc("save_abandoned_cart", { p_store_id: STORE_ID, p_phone: phone, p_name: name, p_city: city, p_items: items });
+  } catch (e) {}
+}
+function acScheduleSave(){
+  if (_acTimer) clearTimeout(_acTimer);
+  _acTimer = setTimeout(acSaveAbandoned, 1200);
+}
+function acMarkRecovered(phone, orderId){
+  var normalized = acNormalizePhone(phone);
+  if (!STORE_ID || !normalized || !orderId) return;
+  _acLastSig = "";
+  acRpc("mark_abandoned_recovered", { p_store_id: STORE_ID, p_phone: normalized, p_order_id: orderId });
+}
+(function(){
+  var form = document.getElementById("checkoutForm");
+  if (!form) return;
+  ["name", "phone", "city"].forEach(function(field){
+    var el = form.elements[field];
+    if (el) el.addEventListener("input", acScheduleSave);
+  });
+})();
+/* [REVIEWS] (2026-12-12): asal customer reviews + admin approval.
+   Aggregates alag RPC se aate hain (get_public_storefront nahi chhua);
+   fail/timeout ho to admin wala rating/reviews backup chalta rehta hai.
+   Review submit pending jata hai, admin approve kare to dikhta hai.
+   Phone kabhi public nahi dikhta, sirf Verified Buyer badge ke liye hai. */
+var _rvStarPick = 5;
+async function loadReviewAggregates(){
+  try {
+    if (!STORE_ID || !PRODUCTS.length) return;
+    if (SETTINGS.reviewsEnabled === false) return; /* [REVIEWS-TOGGLE] band ho to aggregates nahi, admin backup stars */
+    var res = await Promise.race([
+      sb.rpc("get_store_review_aggregates", { p_store_id: STORE_ID }),
+      new Promise(function(resolve){ setTimeout(function(){ resolve({ data: null, error: true }); }, 1500); })
+    ]);
+    if (!res || res.error || !Array.isArray(res.data)) return;
+    var byId = {};
+    res.data.forEach(function(r){ if (r && r.product_id) byId[r.product_id] = r; });
+    PRODUCTS.forEach(function(p){
+      var r = byId[p.id];
+      if (r && Number(r.review_count) > 0){
+        p._realRating = Number(r.avg_rating) || 0;
+        p._realReviews = Number(r.review_count) || 0;
+      }
+    });
+  } catch (e) {}
+}
+function rvDateText(iso){
+  try {
+    var d = new Date(iso);
+    if (!d.getTime()) return "";
+    return d.toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" });
+  } catch (e) { return ""; }
+}
+function rvReviewHtml(r){
+  return '<article class="rv-item"><div class="rv-head"><strong>' + esc(r.customer_name || "Customer") + "</strong>"
+    + (r.verified_buyer ? ' <span class="rv-verified">✓ Verified Buyer</span>' : "")
+    + ' <span class="rv-date">' + esc(rvDateText(r.created_at)) + "</span></div>"
+    + '<p class="stars rv-stars">' + stars(r.rating) + "</p>"
+    + '<p class="rv-text">' + esc(r.review_text || "") + "</p></article>";
+}
+async function renderPdpReviews(p){
+  var section = document.getElementById("pdpReviewsSection");
+  if (SETTINGS.reviewsEnabled === false){ if (section) section.hidden = true; return; } /* [REVIEWS-TOGGLE] section+form hide, koi RPC nahi */
+  if (section) section.hidden = false;
+  var list = document.getElementById("pdpReviewsList");
+  var head = document.getElementById("pdpReviewsHead");
+  if (!list || !p) return;
+  if (head) head.textContent = "CUSTOMER REVIEWS (" + reviewsOf(p) + ")";
+  list.innerHTML = '<p class="rv-empty">Reviews load ho rahe hain…</p>';
+  try {
+    var res = await sb.rpc("get_product_reviews", { p_store_id: STORE_ID, p_product_id: p.id });
+    if (pdpId !== p.id) return;
+    if (res.error || !Array.isArray(res.data) || !res.data.length){
+      list.innerHTML = '<p class="rv-empty">Abhi is product ka koi review nahi. Pehla review aap likhein!</p>';
+      return;
+    }
+    list.innerHTML = res.data.map(rvReviewHtml).join("");
+  } catch (e) {
+    if (pdpId === p.id) list.innerHTML = '<p class="rv-empty">Abhi is product ka koi review nahi. Pehla review aap likhein!</p>';
   }
-};
-
+}
+function rvSetStars(n){
+  _rvStarPick = Math.max(1, Math.min(5, Number(n) || 5));
+  document.querySelectorAll("[data-rv-star]").forEach(function(b){
+    var on = Number(b.dataset.rvStar) <= _rvStarPick;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", Number(b.dataset.rvStar) === _rvStarPick ? "true" : "false");
+  });
+}
+(function(){
+  var form = document.getElementById("pdpReviewForm");
+  if (!form) return;
+  rvSetStars(5);
+  document.querySelectorAll("[data-rv-star]").forEach(function(b){
+    b.onclick = function(){ rvSetStars(b.dataset.rvStar); };
+  });
+  form.addEventListener("submit", async function(e){
+    e.preventDefault();
+    if (SETTINGS.reviewsEnabled === false) return; /* [REVIEWS-TOGGLE] */
+    var msg = document.getElementById("rvMsg");
+    var btn = document.getElementById("rvSubmitBtn");
+    var name = String(form.elements.rvName.value || "").trim();
+    var text = String(form.elements.rvText.value || "").trim();
+    var phoneRaw = String(form.elements.rvPhone.value || "").trim();
+    var phone = phoneRaw.replace(/[^0-9]/g, "");
+    if (/^03[0-9]{9}$/.test(phone)) phone = "92" + phone.slice(1);
+    function fail(t){ if (msg){ msg.textContent = t; msg.className = "rv-msg err"; } }
+    if (name.length < 2){ fail("Baraye meharbani apna naam likhein."); return; }
+    if (text.length < 3){ fail("Review mein kuch alfaaz likhein."); return; }
+    if (phoneRaw && !/^923[0-9]{9}$/.test(phone)){ fail("Mobile number sahi likhein (03XX-XXXXXXX) ya khaali chor dein."); return; }
+    if (!STORE_ID || !pdpId){ fail("Review nahi bheja ja saka, dobara koshish karein."); return; }
+    if (btn) btn.disabled = true;
+    try {
+      var res = await sb.rpc("submit_review", {
+        p_store_id: STORE_ID, p_product_id: pdpId, p_name: name,
+        p_phone: phone || null, p_rating: _rvStarPick, p_text: text
+      });
+      if (res.error || res.data !== true){
+        fail("Review nahi bheja ja saka. Thodi der baad dobara koshish karein.");
+      } else {
+        form.reset();
+        rvSetStars(5);
+        if (msg){ msg.textContent = "Shukriya! Review mil gaya hai, approval ke baad yahan dikhega."; msg.className = "rv-msg ok"; }
+      }
+    } catch (err) {
+      fail("Review nahi bheja ja saka. Thodi der baad dobara koshish karein.");
+    }
+    if (btn) btn.disabled = false;
+  });
+})();
 /* ---------- Header, filters, footer, misc ---------- */
 $("#logoHome").onclick = e => { e.preventDefault(); showHome(); };
 $("#searchToggle").onclick = () => {
@@ -2084,12 +3033,16 @@ function syncHeaderOffset(){
      height shamil karein. Resize par dobara measure hota hai (banner wrap). */
   const b = document.querySelector(".staging-banner");
   const bh = b ? b.offsetHeight : 0;
-  h.style.top = bh ? bh + "px" : "";
-  /* V3.6: Playful Pop ka header sticky NAHI hai (FunBug ki tarah upar scroll ho jata hai), is liye body par header jitni padding nahi chahiye. */
-  document.body.style.paddingTop = (document.body.classList.contains("theme-playful") || document.body.classList.contains("theme-luxury")) ? "0px" : (h.offsetHeight + bh) + "px";
+  /* [HEADER-STEP2] (2026-12-10): announcement marquee ab bhi fixed top par hai - us ki measured height (+ staging banner, sirf staging) CSS var --announce-h mein; body padding sirf --announce-h se banta hai. Header ab in-flow hai (kisi theme mein fixed nahi), is liye --header-h hamesha 0 — CSS ab is var ko use nahi karta. */
+   var mq = document.querySelector(".marquee");
+   var mqH = mq ? mq.offsetHeight : 0;
+   document.documentElement.style.setProperty("--announce-h", (mqH + bh) + "px");
+   document.documentElement.style.setProperty("--header-h", "0px");
+   /* (Body padding ab sirf --announce-h se banta hai - inline paddingTop yahan set nahi hota.) */
 }
 window.addEventListener("resize", syncHeaderOffset);
-$("#searchBtn").onclick = () => { showPage("homeView"); renderGrid(); requestAnimationFrame(() => scrollToId("shop")); };
+/* [HEADER-STEP2] (2026-12-10): S3 hide/show scroll handler HATA DIYA — header ab in-flow hai (position:static), is liye scroll par header khud content ke saath upar/neeche jata hai; koi JS hide/show, koi 0.3s slide, koi lag nahi. Announcement marquee waise hi fixed top par rehti hai. (Back-to-top aur PDP sticky buy bar ke apne alag scroll listeners hain — woh waisi ki waisi hain.) */
+$("#searchBtn").onclick = () => { cleanCategoryUrl(); resetStoreTitle(); showPage("homeView"); resetHomeCatPill(); renderGrid(); requestAnimationFrame(() => scrollToId("shop")); };
 /* FE-Q1: search debounce (~200 ms) — har keystroke par grid re-render nahi. */
 let searchDebounce = null;
 $("#searchInput").addEventListener("input", () => { clearTimeout(searchDebounce); searchDebounce = setTimeout(renderGrid, 200); });
@@ -2144,24 +3097,145 @@ const POLICIES = {
   privacy: ["Privacy Policy", "<p>Aapka naam, phone number, city aur address sirf order processing aur delivery ke liye istemal hota hai. Hum aapki maloomat kisi irrelevant third party ko nahi bechte.</p>"],
   terms: ["Terms of Service", "<p>Order place karke aap product details, price aur delivery terms se ittefaq karte hain. Confirmation call par order verify hone ke baad hi parcel dispatch kiya jata hai.</p><p>Prices aur stock baghair notice change ho sakte hain.</p>"]
 };
+/* [POLICY-PAGES-STEP6] (2026-12-12): policy pages ab popup nahi, apne
+   dedicated pages hain clean URL ke saath (/shipping-policy waghera) —
+   ads ke liye direct link aur refresh lazmi tha. Content wahi purana
+   hai: admin Settings ka policy text (SETTINGS.policies) ho to wohi,
+   warna built-in POLICIES default. Footer buttons (har theme, Luxury
+   accordions समेत) ab page kholte hain; purana popup modal hata diya
+   gaya hai. Policy slugs SLUG_RESERVED mein hain, is liye koi product
+   in naamon se slug le kar page ko nahi rok sakta (aise product ko
+   slug-id mil jata hai, jaise baaki reserved naamon par hota hai). */
+var POLICY_SLUGS = { "shipping-policy": "shipping", "refund-policy": "refund", "privacy-policy": "privacy", "terms-of-service": "terms", "contact-us": "contact" };
+var POLICY_PATHS = { shipping: "shipping-policy", refund: "refund-policy", privacy: "privacy-policy", terms: "terms-of-service", contact: "contact-us" };
+var __policyPageOpened = false;
+function policySlugPath(){
+  var parts = String(location.pathname || "/").split("/").filter(function(x){ return x; });
+  if (parts.length !== 1) return null;
+  return POLICY_SLUGS[parts[0]] || null;
+}
+function policyContactHtml(){
+  var prof = SETTINGS.profile || {};
+  var lines = [];
+  var digits = String(SETTINGS.whatsapp_number || prof.phone || (STORE && STORE.phone) || "").replace(/[^0-9]/g, "");
+  if (digits) lines.push("<p>" + icon("phone", "ic-inline") + ' <a href="https://wa.me/' + digits + '" target="_blank" rel="noopener">WhatsApp par message karein</a></p>');
+  if (prof.email) lines.push("<p>" + icon("mail", "ic-inline") + ' <a href="mailto:' + esc(prof.email) + '">' + esc(prof.email) + "</a></p>");
+  if (prof.phone) lines.push("<p>" + icon("phone", "ic-inline") + " " + esc(prof.phone) + "</p>");
+  if (prof.address) lines.push("<p>" + icon("pin", "ic-inline") + " " + esc(prof.address) + "</p>");
+  return lines.length ? '<div class="policy-contact">' + lines.join("") + "</div>" : "";
+}
+function renderPolicyPage(key){
+  var p = POLICIES[key]; if (!p) return false;
+  var t = document.getElementById("policyPageTitle");
+  if (t) t.textContent = p[0];
+  /* Admin Settings mein policy text likha ho to wohi; warna built-in default. */
+  var custom = SETTINGS.policies && SETTINGS.policies[key];
+  var html = (typeof custom === "string" && custom.trim()) ? descHtml(custom) : p[1];
+  if (key === "contact") html += policyContactHtml();
+  var b = document.getElementById("policyPageBody");
+  if (b) b.innerHTML = html;
+  var name = SETTINGS.store_name || DEFAULT_SETTINGS.store_name;
+  document.title = p[0] + " | " + name;
+  var metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc){ var tmp = document.createElement("div"); tmp.innerHTML = html; var txt = (tmp.textContent || "").split(" ").filter(Boolean).join(" ").trim(); metaDesc.content = txt ? txt.slice(0, 160) : (p[0] + " | " + name); }
+  return true;
+}
+function openPolicyPage(key, push){
+  if (!POLICIES[key]) return false;
+  if (!renderPolicyPage(key)) return false;
+  if (push !== false){
+    __saveHomeScroll();
+    var url = "/" + POLICY_PATHS[key] + (location.search || "");
+    if ((location.pathname + location.search) !== url){
+      try { history.pushState({ view: "policy", policy: key }, "", url); } catch (e) {}
+    }
+  }
+  showPage("policyPage");
+  if (typeof updateLuxNav === "function") updateLuxNav();
+  return true;
+}
+function policySetupLoadStack(key){
+  /* Direct load / refresh policy URL par: pehle home entry, phir policy
+     entry — back button homepage par jaye (product slug jaisa hi). */
+  try {
+    history.replaceState({ pdpHome: true, view: "home", scroll: 0 }, "", pdpHomeUrl());
+    history.pushState({ view: "policy", policy: key }, "", "/" + POLICY_PATHS[key] + (location.search || ""));
+  } catch (e) {}
+}
 function bindPolicyButtons(root){
-  (root || document).querySelectorAll("[data-policy]").forEach(b => b.onclick = () => {
-    const key = b.dataset.policy;
-    const p = POLICIES[key]; if (!p) return;
-    $("#policyTitle").textContent = p[0];
-    /* Admin Settings mein policy text likha ho to wohi; warna built-in default. */
-    const custom = SETTINGS.policies && SETTINGS.policies[key];
-    $("#policyBody").innerHTML = (typeof custom === "string" && custom.trim()) ? descHtml(custom) : p[1];
-    $("#policyModal").classList.add("open");
+  (root || document).querySelectorAll("[data-policy]").forEach(function(b){
+    b.onclick = function(){ openPolicyPage(b.dataset.policy, true); };
   });
 }
 bindPolicyButtons(document);
-$$("[data-close]").forEach(b => b.onclick = () => $("#policyModal").classList.remove("open"));
-$("#policyModal").addEventListener("click", e => { if (e.target.id === "policyModal") e.currentTarget.classList.remove("open"); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") $("#policyModal").classList.remove("open"); });
+var __blogBackBtn = document.getElementById("blogBack"); if (__blogBackBtn) __blogBackBtn.onclick = function(){ showHome(); };
+var __blogPostBackBtn = document.getElementById("blogPostBack"); if (__blogPostBackBtn) __blogPostBackBtn.onclick = function(){ openBlog(true); };
+var __policyBackBtn = document.getElementById("policyBack");
+if (__policyBackBtn) __policyBackBtn.onclick = function(){ showHome(); };
+/* [CATEGORY-PAGES-STEP7] (2026-12-12): category click ab homepage
+   filter-scroll nahi, category ka apna page kholta hai clean URL ke
+   saath (/category/<slug>) — tiles, header bar, footer, promo cards,
+   PDP breadcrumb, sab setFilter se yahin aate hain. Page wahi purana
+   collectionPage hai (cards/sort/count waisay hi), sirf ab har theme
+   mein chalta hai aur URL/history entry milti hai: direct load aur
+   refresh par wahi category, back par homepage, product khol kar back
+   par wapas category page. "All" / budget / New Arrivals clicks ka
+   purana behaviour waisa hi hai. Slug category ke current naam se
+   banta hai; naam badle to URL bhi badal jata hai (purana link
+   homepage par jata hai). Do categories ka slug aik ho jaye to direct
+   link par pehli category khulti hai; click par hamesha sahi wali. */
+var __categoryPageOpened = false;
+function categorySlug(cat){ var s = slugify(cat); return s || "category"; }
+function categoryPath(cat){ return "/category/" + categorySlug(cat) + (location.search || ""); }
+function categorySlugPath(){
+  var parts = String(location.pathname || "/").split("/").filter(function(x){ return x; });
+  if (parts.length !== 2 || parts[0] !== "category") return null;
+  return parts[1];
+}
+function findCategoryBySlug(slug){
+  var names = [];
+  (CAT_LIST || []).forEach(function(c){ if (c && names.indexOf(c) === -1) names.push(c); });
+  (CATEGORIES || []).forEach(function(c){ if (c && c.name && names.indexOf(c.name) === -1) names.push(c.name); });
+  (PRODUCTS || []).forEach(function(p){ if (p && p.cat && names.indexOf(p.cat) === -1) names.push(p.cat); });
+  for (var i = 0; i < names.length; i++){ if (categorySlug(names[i]) === slug) return names[i]; }
+  return null;
+}
+function cleanCategoryUrl(){
+  /* Homepage par wapas aate waqt URL /category/... par atka na rahe. */
+  try { if (categorySlugPath() !== null) history.replaceState(null, "", pdpHomeUrl()); } catch (e) {}
+}
+function openCategoryPage(cat, label, push, sort){
+  activeCat = cat; maxPrice = null;
+  if (sort && ["newest", "price-low", "price-high", "popular"].indexOf(sort) !== -1) collSort = sort;
+  renderCats();
+  if (push !== false){
+    __saveHomeScroll();
+    var url = categoryPath(cat);
+    if ((location.pathname + location.search) !== url){
+      try { history.pushState({ view: "category", cat: cat, label: label || cat }, "", url); } catch (e) {}
+    }
+  }
+  openCollection({ cat: cat, label: label || cat, maxPrice: null });
+  return true;
+}
+function categorySetupLoadStack(cat, label){
+  /* Direct load / refresh category URL par: pehle home entry, phir
+     category entry — back button homepage par jaye (product/policy
+     slug jaisa hi). */
+  try {
+    history.replaceState({ pdpHome: true, view: "home", scroll: 0 }, "", pdpHomeUrl());
+    history.pushState({ view: "category", cat: cat, label: label || cat }, "", categoryPath(cat));
+  } catch (e) {}
+}
 /* V3.10: newsletter ab asal mein save hoti hai (newsletter_subscribers table). Duplicate email (unique store+email) ho to bhi success jaisa jawab — dobara email nahi mangta. Table na ho to saaf error. */ document.getElementById("subForm").onsubmit = async e => { e.preventDefault(); const email = String(document.getElementById("subEmail").value || "").trim(); const msg = document.getElementById("subMsg"); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ msg.textContent = "Sahi email likhein."; return; } msg.textContent = "Subscribe ho raha hai…"; try { const { data, error } = await sb.rpc("subscribe_newsletter", { p_store_id: STORE_ID, p_email: email }); if (error) throw error; if (data === false) throw new Error("subscribe failed"); msg.innerHTML = icon("check", "ic-inline") + " Shukriya! Aap subscribe ho gaye hain."; e.target.reset(); } catch (err) { msg.textContent = "Subscribe nahi ho saka — dobara koshish karein."; } };
 $("#backTop").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
-window.addEventListener("scroll", () => { $("#backTop").classList.toggle("show", window.scrollY >= 500); }, { passive: true });
+/* Tapkart Bug 4 fix (2026-12-08): back-to-top arrow product page par nahi — sirf home par. PDP khula ho to arrow chhupa rahe (warna sticky Buy Now ke upar aa jata hai). */
+function updateBackTop(){
+  var b = $("#backTop"); if (!b) return;
+  var onPdp = !$("#productPage").hidden;
+  b.classList.toggle("show", !onPdp && window.scrollY >= 500);
+}
+window.addEventListener("scroll", updateBackTop, { passive: true });
 
 let toastTimer;
 function toast(text){
@@ -2253,7 +3327,7 @@ function startSocialProof(){
      2) sessionStorage 'sn_store_slug' (pehle visit se yaad)
      3) custom domain: hostname platform ke apne hosts se alag ho to
         storefront_stores mein custom_domain match
-     4) default 'test-store-a'
+     4) default 'shopnest'
    Stores lookup hi fail ho jaye to FAIL-CLOSED (Module 4): kuch load nahi
    hota, "Store load nahi ho saka" + Retry dikhta hai — kabhi baghair store
    filter ke purana render nahi hota. */
@@ -2301,7 +3375,7 @@ async function resolveStore(){
         } catch (e) { preRow = null; /* RPC fail — default/fallback neeche sambhal lega */ }
       }
     }
-    if (!slug) slug = "test-store-a";
+    if (!slug) slug = "shopnest";
   }
   STORE_SLUG = slug;
   /* F-19: custom-domain boot pehle hi resolve ho chuka ho to dobara RPC nahi. */
@@ -2317,11 +3391,11 @@ async function resolveStore(){
   }
   if (!row){
     if (explicit) return "notfound";
-    if (slug !== "test-store-a"){
+    if (slug !== "shopnest"){
       /* Session ka purana slug ab mojood nahi — saaf karke default try karein. */
       try { sessionStorage.removeItem("sn_store_slug"); } catch (e) {}
-      STORE_SLUG = "test-store-a";
-      try { row = await fetchStorefrontRow("test-store-a"); } catch (e) { row = null; }
+      STORE_SLUG = "shopnest";
+      try { row = await fetchStorefrontRow("shopnest"); } catch (e) { row = null; }
       if (!row){ STORE = null; STORE_ID = null; return "fallback"; }
     } else {
       /* View hai lekin default store bhi nahi — purana single-tenant render. */
@@ -2404,28 +3478,54 @@ async function retryBoot(){
   STORE_ID = null;
   await boot();
 }
+/* LOADER-OPT5 (2026-12-10): Option 5 Tap Tap — tap animation FIXED 2.6s, kabhi cut short nahi (chahe store jaldi load ho jaye). Phir fade-out; skeleton grid mein rehta hai (renderGrid products aate hi badal dega). Idempotent — dobara call safe hai. */
+let __loaderT0 = Date.now();
+let __loaderHidden = false;
+function hideStoreLoader(){
+  if (__loaderHidden) return; __loaderHidden = true;
+  const go = () => {
+    const el = document.getElementById("storeLoader");
+    if (el){ el.classList.add("done"); setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 500); }
+    /* Skeleton yahan remove NA karein — renderGrid products aate hi #grid badal dega (L8a). */
+  };
+  /* Tap-tap FIXED 2.6s: 2600ms se pehle kabhi na hatayein — sequence fixed hai (tap 2.6s -> skeleton -> store). */
+  const e = Date.now() - __loaderT0;
+  if (e < 900) setTimeout(go, 900 - e); else go();
+}
+   function showSkeletons(n){
+     const g = document.getElementById("grid");
+     if (!g) return;
+     const one = '<article class="card sk-card" aria-hidden="true"><div class="sk-img"></div><div class="sk-body"><div class="sk-line sk-title"></div><div class="sk-line sk-price"></div><div class="sk-line sk-btn"></div></div></article>';
+     g.innerHTML = one.repeat(n || 8);
+}
 async function boot(){
-  const mode = await resolveStore();
-  if (mode === "suspended"){
-    showStoreNotice("Store band hai", "Ye store filhal band hai — jald wapis aayega.", true);
-    return;
-  }
-  if (mode === "notfound"){
-    showStoreNotice("Store nahi mila", "Ye store nahi mila — link check karke dobara try karein.", false);
-    return;
-  }
-  if (mode === "fallback"){
-    /* Module 4: fail-closed — lookup fail ho to kuch load na karein. */
-    showStoreError();
-    return;
-  }
-  /* mode "ok": cart is store ke slug se load karein. */
-  CART_KEY = "shopnest_cart_" + STORE_SLUG;
+     showSkeletons(8);
+     const mode = await resolveStore();
+     if (mode === "suspended"){
+            showStoreNotice("Store band hai", "Ye store filhal band hai — jald wapis aayega.", true);
+            hideStoreLoader();
+            return;
+     }
+     if (mode === "notfound"){
+            showStoreNotice("Store nahi mila", "Ye store nahi mila — link check karke dobara try karein.", false);
+            hideStoreLoader();
+            return;
+     }
+     if (mode === "fallback"){
+            /* Module 4: fail-closed — lookup fail ho to kuch load na karein. */
+            showStoreError();
+            hideStoreLoader();
+            return;
+     }
+     /* mode "ok": cart is store ke slug se load karein. */
+     CART_KEY = "shopnest_cart_" + STORE_SLUG;
   try { cart = JSON.parse(localStorage.getItem(CART_KEY) || "{}") || {}; } catch (e) { cart = {}; }
   if (!cart || typeof cart !== "object" || Array.isArray(cart)) cart = {};
-  trackPage("home"); /* pehla pageview — showPage init par nahi chalta */
-  loadSettings();
-  loadProducts();
+     trackPage("home"); /* pehla pageview — showPage init par nahi chalta */
+  /* LOADER-OPT5 (2026-12-10): loader settings ready hone par hate — products render par nahi. hideStoreLoader tap ko kam az kam 2.6s dikhata hai (fixed), phir skeleton nazar aata hai jab tak products render na hon. 5s safety timeout fallback hai. */
+     loadSettings().then(hideStoreLoader, hideStoreLoader);
+     loadProducts().catch(function(){});
+     setTimeout(hideStoreLoader, 5000);
 }
 
 /* Footer ki default "Help & Policies" column ka HTML — footer_links (V2) set
