@@ -12,8 +12,8 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const $ = s => document.querySelector(s);
 const fmt = n => "Rs." + Number(n || 0).toLocaleString("en-PK");
-const STATUSES = ["Pending", "Confirmed", "Shipped", "Delivered", "Cancelled"];
-const STATUS_COLORS = { Pending: "#f59e0b", Confirmed: "#3b82f6", Shipped: "#8b5cf6", Delivered: "#22C55E", Cancelled: "#EF4444" };
+const STATUSES = ["Pending", "Confirmed", "Shipped", "Delivered", "Returned", "Cancelled"]; /* [ORDER-STATUS] Returned = parcel wapas aaya (COD refuse/not received) */
+const STATUS_COLORS = { Pending: "#f59e0b", Confirmed: "#3b82f6", Shipped: "#8b5cf6", Delivered: "#22C55E", Returned: "#f97316", Cancelled: "#EF4444" };
 const PLACEHOLDER_IMG = "https://placehold.co/600x400/eef6fa/0A2B4E?text=No+Image";
 /* ---------- V2: Appearance (fonts / theme) + Homepage sections ---------- */
 /* font_family settings mein OBJECT save hota hai: { name, stack, google } —
@@ -111,7 +111,8 @@ let heroState = [];
 let CURRENT_TAB = "dashboard";
 let tabRefreshArmed = false; /* switchTab refresh sirf boot ke baad (loadAll ke baad true hota hai). */
 let SETTINGS_STATE = null;   // loadSettings ke baad full merged settings (saare tabs isi se bharte/save hote hain)
-let metaDirty = false;   // Stale-save guard: Meta tab ke fields is session mein chhooe gaye ya nahi (persistAllSettings is se meta ko dirty-gate karta hai).
+let metaDirty = false;
+let webtoolsDirty = false;   // [WEB-TOOLS] Stale-save guard: Web Tools ke naye ID fields chhooe gaye ya nahi.   // Stale-save guard: Meta tab ke fields is session mein chhooe gaye ya nahi (persistAllSettings is se meta ko dirty-gate karta hai).
 let EDITING_PRODUCT_ID = null;
 let HP_ORDER = []; let HP_LUX_WARN = []; // Is theme par render na hone wali sections ki list (grey rows) — builder se koi key nahi hat-ti           // homepage builder: [{key, visible}] — custom entries key "custom:<id>"
 let HP_CUSTOM = {};          // custom sections content: id -> {heading, text, img, btn_label, btn_link}
@@ -176,13 +177,26 @@ const ADMIN_DEFAULT_SETTINGS = {
   whatsapp_number: "",
   delivery_fee_flat: null, /* [FLAT-FEE] null = unset (per-product-once fallback); number, 0 = FREE, = flat fee per order */
   free_delivery_min: null, /* [FREE-DELIVERY] null = no threshold; number = subtotal >= this => delivery FREE */
-  /* V3.6: Instagram reels + blog */ instaHandle: "", instaReels: [], blogPosts: [], showReels: true, showBlog: true, /* V3.9: fashion options + editable section/PDP text */ showSizes: true, showColors: true, showDisclaimer: true, sectionText: {}, pdpText: { details: "", related: "", delivery: "" }, /* V3.10: Luxury theme content (Festive tiles, Collection tabs, Editorial banner) */ luxuryTiles: [], luxuryTabs: [], luxuryBanner: { img: "", eyebrow: "", title: "", button: "", cat: "" }, /* V3.11: Ready To Wear tabs + Editorial slider banners */ luxuryRtwTabs: [], luxuryBanners: [], collectionPages: [], /* --- V5 Phase 4: custom pages --- */ customPages: [], /* --- V5 Phase 5: Meta + custom code (har theme) --- */ meta: { pixelId: "", capiEnabled: false, testEventCode: "", hasCapiToken: false, capiTokenLast4: "" }, customCode: { head: "", body: "" }, sections: { best: true, hot: true, arrivals: true, deals: true, budget: true, about: true, howto: true, faq: true, reviews: true, promos: true },
+  /* [MEGA-SALE] Sale end date (2026-12-10): ISO date string ya null; null = rolling (har raat 23:59:59 reset). */
+  mega_sale_end: null,
+  /* [LIVE-COUNTER] Live counter panel (2026-12-08). */
+  live_show: true,
+  live_sold_min: 8,
+  live_sold_max: 45,
+  live_view_min: 3,
+  live_view_max: 25,
+  live_step: 2,
+  live_interval_sec: 5,
+  live_stock_show: true,
+  live_stock_limit: 5,
+  /* V3.6: Instagram reels + blog */ instaHandle: "", instaReels: [], blogPosts: [], showReels: true, showBlog: true, /* V3.9: fashion options + editable section/PDP text */ showSizes: true, showColors: true, showDisclaimer: true, sectionText: {}, pdpText: { details: "", related: "", delivery: "" }, /* V3.10: Luxury theme content (Festive tiles, Collection tabs, Editorial banner) */ luxuryTiles: [], luxuryTabs: [], luxuryBanner: { img: "", eyebrow: "", title: "", button: "", cat: "" }, /* V3.11: Ready To Wear tabs + Editorial slider banners */ luxuryRtwTabs: [], luxuryBanners: [], collectionPages: [], /* --- V5 Phase 4: custom pages --- */ customPages: [], /* --- V5 Phase 5: Meta + custom code (har theme) --- */ meta: { pixelId: "", capiEnabled: false, testEventCode: "", hasCapiToken: false, capiTokenLast4: "" }, customCode: { head: "", body: "" }, webtools: { ga4Id: "", tiktokPixelId: "", gtmId: "", clarityId: "", gscVerification: "" }, waMessages: { orderConfirm: "", greeting: "", confirmEnabled: true }, reviewsEnabled: true, /* [REVIEWS-TOGGLE] default on */ sections: { best: true, hot: true, arrivals: true, deals: true, budget: true, about: true, howto: true, faq: true, reviews: true, promos: true },
   policies: { shipping: "", refund: "", privacy: "", terms: "", contact: "" },
   profile: { logo_url: "", email: "", phone: "", address: "" },
   /* V2 keys — storefront inhein consume karega (Part B) */
   font_family: { name: "", stack: "", google: "" },
   theme_color: "",
   logo_url: "",
+  favicon_url: "",
   socials: { facebook: "", instagram: "", tiktok: "", youtube: "", x: "", whatsapp: "" },
   menu_links: [],
   footer_links: [],
@@ -538,7 +552,7 @@ function showDash(){
   $("#logoutBtn").classList.remove("hidden");
   /* Role gating (current store ki role par, Module 3b): staff ab Categories/Coupons/Settings/Homepage/Appearance/Style/Content istemal kar sakta hai (real store work); Team Owner/Admin ko; Meta sirf Owner/Admin. */
   $("#tabTeam").classList.toggle("hidden", !(effRole() === "owner" || effRole() === "admin"));
-  const adminOnlyTabs = ["tabMeta"]; /* V5 Phase 5: Meta tab sirf Owner/Admin — staff ko token fields kabhi nahi. */
+  const adminOnlyTabs = ["tabWebTools"]; /* [WEB-TOOLS] Web Tools sirf Owner/Admin — staff ko token/custom code kabhi nahi (purana Meta wala rule). */
   adminOnlyTabs.forEach(id => document.getElementById(id).classList.toggle("hidden", !isAdminPlus()));
   applyDomainVisibility(); /* HQ-A-14 */
   switchTab("dashboard");
@@ -562,8 +576,10 @@ async function loadAll(){
       Supabase storage + bandwidth ~10 guna kam lage. PNG ki transparency
          mehfooz rehti hai; GIF/SVG ko haath nahi lagaya jata. FAIL-OPEN: kisi
             bhi masle par original file hi upload hoti hai, upload kabhi nahi rukta. */
-async function compressImage(file){
-   const MAX = 1200, QUALITY = 0.82;
+async function compressImage(file, folder){
+   const f = String(folder || "");
+   const MAX = f === "profile" ? 480 : (f.indexOf("products") === 0 || f === "categories" ? 640 : (f.indexOf("hero") === 0 ? 1920 : 1000));
+   const QUALITY = 0.8;
    try {
       if (!file || !String(file.type || "").startsWith("image/")) return file;
       if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
@@ -591,12 +607,58 @@ async function compressImage(file){
       ctx.drawImage(src, 0, 0, cw, ch);
       if (src && src.close) src.close();
       if (objUrl) URL.revokeObjectURL(objUrl);
-      const outType = file.type === "image/png" ? "image/png" : "image/jpeg";
-      const blob = await new Promise(res => cv.toBlob(res, outType, QUALITY));
+      let outType = "image/webp";
+      let blob = await new Promise(res => cv.toBlob(res, outType, QUALITY));
+      if (!blob || blob.type !== "image/webp"){ outType = file.type === "image/png" ? "image/png" : "image/jpeg"; blob = await new Promise(res => cv.toBlob(res, outType, QUALITY)); }
       if (!blob || blob.size >= file.size) return file;
-      const ext = outType === "image/png" ? "png" : "jpg";
+      const ext = outType === "image/webp" ? "webp" : (outType === "image/png" ? "png" : "jpg");
       return new File([blob], file.name.replace(/\.[^.]+$/, "") + "." + ext, { type: outType });
    } catch (e) { return file; }
+}
+async function lightenAllImages(){
+  const msg = $("#lightenMsg"), btn = $("#lightenImagesBtn");
+  if (!confirm("Saari product images + logo halki (WebP) kar dein? Sirf images badlengi, title/price/URL sab same rahega.")) return;
+  btn.disabled = true;
+  try {
+    const { data: prods, error } = await sb.from("products").select("id,img,gallery").eq("store_id", STORE_ID);
+    if (error) throw error;
+    const s = SETTINGS_STATE || {};
+    const logoOld = s.logo_url || (s.profile && s.profile.logo_url) || "";
+    const favOld = s.favicon_url || "";
+    const jobs = new Map();
+    const add = (u, folder) => { if (u && String(u).indexOf("/product-images/") >= 0) jobs.set(u, folder); };
+    (prods || []).forEach(p => { add(p.img, "products/" + p.id); (Array.isArray(p.gallery) ? p.gallery : []).forEach(g => add(g, "products/" + p.id)); });
+    add(logoOld, "profile"); add(favOld, "profile");
+    const map = {}; let done = 0, before = 0, after = 0;
+    for (const [url, folder] of jobs){
+      done++; if (msg) msg.textContent = "Image " + done + "/" + jobs.size + " halki ho rahi hai…";
+      try {
+        const blob = await (await fetch(url)).blob();
+        const name = url.split("/").pop().split("?")[0] || "image.jpg";
+        const file = new File([blob], name, { type: blob.type || "image/jpeg" });
+        const up = await compressImage(file, folder);
+        if (up.size >= blob.size) continue;
+        const newUrl = await uploadImage(up, folder);
+        map[url] = newUrl; before += blob.size; after += up.size;
+      } catch (e) {}
+    }
+    let updated = 0;
+    for (const p of (prods || [])){
+      const img = map[p.img] || p.img;
+      const gallery = (Array.isArray(p.gallery) ? p.gallery : []).map(g => map[g] || g);
+      if (img !== p.img || JSON.stringify(gallery) !== JSON.stringify(p.gallery || [])){
+        const { error: uErr } = await sb.from("products").update({ img, gallery }).eq("id", p.id).eq("store_id", STORE_ID);
+        if (!uErr) updated++;
+      }
+    }
+    const payload = {};
+    if (map[logoOld]){ payload.logo_url = map[logoOld]; payload.profile = Object.assign({}, s.profile || {}, { logo_url: map[logoOld] }); }
+    if (map[favOld]) payload.favicon_url = map[favOld];
+    if (Object.keys(payload).length) await sb.rpc("update_store_settings", { p_store_id: STORE_ID, p_data: payload });
+    if (msg) msg.textContent = "Done: " + Object.keys(map).length + " images halki (" + fmtSize(before) + " -> " + fmtSize(after) + "), " + updated + " products update.";
+  } catch (e) {
+    if (msg) msg.textContent = "Masla: " + (e && e.message ? e.message : e);
+  } finally { btn.disabled = false; }
 }
 function fmtSize(b){
      b = Number(b || 0);
@@ -614,7 +676,7 @@ async function uploadImage(file, folder){
      foran saaf message ke saath roka jata hai. */
   if (/\.hei[cf]$/i.test(file.name || "") || file.type === "image/heic" || file.type === "image/heif") throw new Error("Ye photo HEIC format mein hai (iPhone ki default setting) — browser isay dikha nahi sakta, is liye upload rok di gayi hai. iPhone par Settings → Camera → Formats → 'Most Compatible' select karein, ya photo ko JPG mein convert karke dobara upload karein.");
   if (!String(file.type || "").startsWith("image/")) throw new Error("Sirf image file select karein.");
-   const up = await compressImage(file);
+   const up = await compressImage(file, folder);
      LAST_UPLOAD_INFO = { before: file.size, after: up.size };
   /* DEC-20(c) / FE-P3: 2 MB max upload size — compression ke baad bhi
      2 MB se bara ho to upload rok dein (storage + mobile load). Original
@@ -755,16 +817,35 @@ function renderOrders(){
       ${showPayCol ? `<td>${paymentCellHtml(o)}</td>` : ""}
       <td style="white-space:nowrap">${SHOW_DELETED_ORDERS
         ? (effRole() === "owner" ? `<button class="btn small" data-restore-order="${o.id}">↩ Restore</button>` : "")
-        : `<button class="btn small ghost" data-edit-order="${o.id}">✎ Edit</button>${effRole() === "owner" ? ` <button class="btn small danger" data-del-order="${o.id}">Delete</button>` : ""}`}</td>
+        : `<button class="btn small ghost" data-wa-order="${o.id}" title="Customer ko WhatsApp karein">💬</button> <button class="btn small ghost" data-edit-order="${o.id}">✎ Edit</button>${effRole() === "owner" ? ` <button class="btn small danger" data-del-order="${o.id}">Delete</button>` : ""}`}</td>
     </tr>`; }).join("")}</tbody></table>`;
   wrap.querySelectorAll("[data-edit-order]").forEach(b => b.onclick = () => openOrderEdit(+b.dataset.editOrder));
   wrap.querySelectorAll("tbody tr[data-order]").forEach(tr => tr.onclick = e => {
     if (e.target.closest("button, select, input, a, label")) return;
     openOrderDetails(+tr.dataset.order);
   });
+  /* [ORDER-STATUS] Customer ko one-tap WhatsApp (order confirm ke liye).
+     Phone normalize: 03xx -> 923xx, +92/92 waisa hi. */
+  wrap.querySelectorAll("[data-wa-order]").forEach(b => b.onclick = () => {
+    const o = ORDERS_CACHE.find(x => x.id === +b.dataset.waOrder);
+    if (!o) return;
+    let d = String(o.phone || "").replace(/[^0-9]/g, "");
+    if (d.indexOf("0") === 0) d = "92" + d.slice(1);
+    if (!d){ showToast("Customer ka phone number nahi hai.", "err"); return; }
+    const nl = String.fromCharCode(10);
+    const msg = ["Assalam o Alaikum " + (o.customer_name || "") + "!", (STORE_NAME || "Store") + " se aap ka order #" + o.id + " mila hai.", "Total (COD): " + fmt(o.total), "Baraye meharbani order confirm kar dein. Shukriya!"].join(nl);
+    window.open("https://wa.me/" + d + "?text=" + encodeURIComponent(msg), "_blank");
+  });
   wrap.querySelectorAll("[data-status]").forEach(sel => sel.onchange = async () => {
     const { error } = await sb.rpc("update_order_status", { p_order_id: +sel.dataset.status, p_status: sel.value });
-    if (error) showToast("Status update fail: " + error.message, "err"); else { await loadOrders(); loadDashboard(); showToast("✅ Order status update ho gaya.", "ok"); }
+    if (error){
+      /* [ORDER-STATUS] Server transition rok de to Roman Urdu wajah + purana status wapas. */
+      const m = String(error.message || "");
+      showToast(m.indexOf("INVALID_STATUS_TRANSITION") !== -1
+        ? "Ye status is tartib se nahi badal sakta. Sahi tartib: Pending, phir Confirmed, phir Shipped, phir Delivered ya Returned. Cancel sirf Pending/Confirmed se hota hai."
+        : "Status update fail: " + m, "err");
+      await loadOrders();
+    } else { await loadOrders(); loadDashboard(); showToast("✅ Order status update ho gaya.", "ok"); }
   });
   wrap.querySelectorAll("[data-del-order]").forEach(b => b.onclick = async () => {
     /* D-1: soft-delete — order list se hat jayega lekin restore ho sakega
@@ -1087,7 +1168,8 @@ function openOrderDetails(id){
     ${disc > 0 ? `<div class="od-sumrow"><span>Discount${meta.coupon ? ` (🎟️ ${esc(meta.coupon)})` : ""}</span><strong>− ${fmt(disc)}</strong></div>` : ""}
     <div class="od-sumrow total"><span>Total</span><strong>${fmt(storedTotal)}</strong></div>
   </div>
-  ${computed !== storedTotal ? `<p class="hint">Note: items ke hisaab se ${fmt(computed)} banta hai — Total haath se ${fmt(storedTotal)} likha gaya hai.</p>` : ""}`;
+  ${computed !== storedTotal ? `<p class="hint">Note: items ke hisaab se ${fmt(computed)} banta hai — Total haath se ${fmt(storedTotal)} likha gaya hai.</p>` : ""}
+  ${Array.isArray(o.status_history) && o.status_history.length ? `<label style="font-size:12px;font-weight:700;color:var(--muted)">Status history</label><div>${o.status_history.slice().reverse().map(h => `<div style="font-size:13px;padding:3px 0"><strong>${esc(h.from || "—")} → ${esc(h.to || "—")}</strong> <small style="color:var(--muted)">${h.at ? esc(new Date(h.at).toLocaleString("en-PK",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})) : ""}${h.by ? " • " + esc(h.by) : ""}</small></div>`).join("")}</div>` : ""}`;
 $("#orderDetailsModal").classList.remove("hidden");
 const cb = $("#odCloseBtn");
 if (cb) cb.focus({ preventScroll: true });
@@ -1238,6 +1320,18 @@ function renderProductsPager(total){
   const next = $("#productsNextBtn"); if (next) next.onclick = () => { if (PRODUCTS_PAGE < pages){ PRODUCTS_PAGE++; renderProductsList(); } };
 }
 /* Products LIST (Shopify-style table) — Edit par upar wala card form khulta hai. */
+/* [LOW-STOCK] (2026-12-13): stock quantity sirf tab jab admin ne likhi ho
+   (options.stock_qty). Khaali = sirf In/Out Stock, koi alert nahi.
+   Quantity 5 ya kam ho to low-stock alert. */
+function stockQty(p){
+  const q = p && p.options && typeof p.options.stock_qty === "number" ? p.options.stock_qty : null;
+  return (q !== null && isFinite(q)) ? Math.max(0, Math.floor(q)) : null;
+}
+function lowStockBadge(p){
+  const q = stockQty(p);
+  if (q === null || q > 5 || p.stock === "out") return "";
+  return ` <span class="pill" style="background:#FEF3C7;color:#92400E">⚠️ Low stock: ${q}</span>`;
+}
 function renderProductsList(){
   const wrap = $("#productsWrap");
     BULK_SELECTED = new Set([...BULK_SELECTED].filter(id => PRODUCTS_CACHE.some(p => p.id === id)));
@@ -1260,7 +1354,7 @@ function renderProductsList(){
       <td><strong>${esc(p.name || "")}</strong><br><small style="color:var(--muted)">#${p.id}</small></td>
       <td>${esc(p.cat || "General")}</td>
       <td><strong>${fmt(p.price)}</strong>${p.old ? `<br><small style="color:var(--muted);text-decoration:line-through">${fmt(p.old)}</small>` : ""}</td>
-      <td>${p.stock === "out" ? `<span class="pill grey"><svg class="ic" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Out of Stock</span>` : `<span class="pill green">In Stock</span>`}</td>
+      <td>${lowStockBadge(p)}${p.stock === "out" ? `<span class="pill grey"><svg class="ic" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Out of Stock</span>` : `<span class="pill green">In Stock</span>`}</td>
       <td>${p.active ? `<span class="pill green">Live</span>` : `<span class="pill grey">Hidden</span>`}</td>
       <td>${p.featured ? `<span class="star-on" title="Featured">★</span>` : `<span class="star-off" title="Featured nahi">★</span>`}</td>
       <td style="white-space:nowrap"><button class="btn small" data-edit-prod="${p.id}">✎ Edit</button> <button class="btn small danger" data-del-prod="${p.id}">Delete</button></td>
@@ -1424,6 +1518,10 @@ function prodCard(p){
       <div><label>📦 Stock</label><select data-f="stock"><option value="in" ${!out?"selected":""}>In Stock</option><option value="out" ${out?"selected":""}>Out of Stock</option></select></div>
       <div><label>⭐ Featured (Best Sellers mein pehle)</label><label class="checkline" style="margin-top:2px"><input data-f="featured" type="checkbox" ${p.featured?"checked":""}> Featured product hai</label></div>
     </div>
+    <div><label>📦 Kitne reh gaye? (items left — khaali = auto)</label><input data-f="items_left" type="number" min="1" max="100" step="1" value="${(p.options && typeof p.options.items_left === "number" && isFinite(p.options.items_left)) ? Math.max(1, Math.min(100, Math.floor(p.options.items_left))) : ""}" placeholder="khaali = auto"></div>
+   <p class="hint">Number likhein to product page par wahi dikhega; khaali chor dein to auto number (1 se limit tak) aayega.</p>
+    <div><label>📦 Asli stock quantity (optional — khaali = koi alert nahi)</label><input data-f="stock_qty" type="number" min="0" step="1" value="${stockQty(p) === null ? "" : stockQty(p)}" placeholder="khaali chor dein to sirf In Stock chalega"></div>
+   <p class="hint">Quantity likhein to 5 ya kam par admin mein low-stock alert aayega. Khaali ho to koi alert nahi, sirf oopar wala In/Out Stock chalega.</p>
     <div class="row2">
       <div><label>⭐ Rating (0 – 5)</label><input data-f="rating" type="number" step="0.1" min="0" max="5" value="${p.rating ?? 4.5}"></div>
       <div><label>Reviews (number)</label><input data-f="reviews" type="number" min="0" value="${p.reviews||0}"></div>
@@ -1442,6 +1540,12 @@ function prodCard(p){
     <label>↕️ Images ki tartib (pehli = main)</label><div class="img-order" data-img-order style="display:flex;gap:8px;flex-wrap:wrap"></div>
     <p class="hint">Desktop par image ko drag karke aage-peeche karein, mobile par ▲▼ buttons dabayein; kisi image ko hatane ke liye us par ✕ dabayein — Save par pakki hogi (Storage se bhi delete ho jayegi). Pehli image main hogi, baaki gallery mein swipe hongi.</p><label>Description</label><textarea data-f="desc" rows="6">${esc(p.desc||"")}</textarea>
     <p class="hint">Ye text product page par 'Product Details' mein nazar aayega — khaali line chorne se naya paragraph banta hai.</p>
+    <div class="row2">
+      <div><label>🔎 SEO Title (Google ke liye — khaali = auto)</label><input data-f="seo_title" maxlength="70" value="${esc(p.seo_title || "")}" placeholder="Khaali = product naam + store naam"></div>
+      <div><label>🚫 Google mein na dikhayein</label><label class="checkline" style="margin-top:2px"><input data-f="seo_noindex" type="checkbox" ${p.seo_noindex ? "checked" : ""}> Is product ko Google search se chhupayein</label></div>
+    </div>
+    <label>🔎 SEO Description (Google ke liye — khaali = auto)</label><textarea data-f="seo_description" rows="2" maxlength="200" placeholder="Khaali = description ke pehle alfaaz khud lag jayenge">${esc(p.seo_description || "")}</textarea>
+    <p class="hint">SEO Title/Description Google search mein product ke neeche dikhte hain. Khaali chor dein to khud ban jayenge — sirf tab bharein jab apne alfaaz chahiye hon. Title 70 aur Description 200 haroof tak.</p>
     <div class="actions">
       <button class="btn small" data-save="${p.id}"> <svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg> Save</button>
       <button class="btn small danger" data-del="${p.id}">Delete</button>
@@ -1528,6 +1632,16 @@ function renderImgOrder(card){
     });
   });
 }
+/* [PRODUCT-SEO] (2026-12-12): SEO text saaf karein — HTML tags hatayein,
+   zyada spaces aik karein, limit tak kaatein. Khaali = null (storefront auto
+   title/description banayega). */
+function cleanSeoText(v, max){
+  var s = String(v == null ? "" : v).replace(/<[^>]*>/g, " ");
+  s = s.split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(13)).join(" ").split(String.fromCharCode(9)).join(" ");
+  while (s.indexOf("  ") !== -1) s = s.split("  ").join(" ");
+  s = s.trim().slice(0, max);
+  return s || null;
+}
 /* HQ-A-13: product form client-side validation — naam, price, discount %, stock. */
 function validateProductForm(card, get){
   const errs = [];
@@ -1539,6 +1653,11 @@ function validateProductForm(card, get){
   else if (discRaw !== "" && (parseInt(discRaw) < 0 || parseInt(discRaw) > 100)) errs.push("Discount % 0–100 ke beech hona chahiye.");
   const stock = get("stock");
   if (stock !== "in" && stock !== "out") errs.push("Stock 'In Stock' ya 'Out of Stock' hona chahiye.");
+   const ilRaw = get("items_left").trim();
+   if (ilRaw !== "" && (!/^\d+$/.test(ilRaw) || parseInt(ilRaw) < 1 || parseInt(ilRaw) > 100)) errs.push("Items left poora number (1–100) hona chahiye.");
+  /* [PRODUCT-SEO] lambai ki had — database par bhi yehi check hai. */
+  if (get("seo_title").trim().length > 70) errs.push("SEO Title 70 haroof se zyada nahi ho sakta.");
+  if (get("seo_description").trim().length > 200) errs.push("SEO Description 200 haroof se zyada nahi ho sakti.");
   return errs;
 }
 /* F-17: discount_pct likha ho lekin price us hisaab se kam na hua ho to
@@ -1636,6 +1755,12 @@ function bindProdCards(wrap){
     }
     const discountRaw = get("discount_pct").trim();
     const discountNum = discountRaw === "" ? 0 : parseInt(discountRaw);
+     const ilRaw = get("items_left").trim();
+     const ilN = parseInt(ilRaw, 10);
+     const ilNum = (ilRaw === "" || !Number.isFinite(ilN)) ? null : Math.max(1, Math.min(100, ilN));
+     const sqRaw = get("stock_qty").trim();
+     const sqN = parseInt(sqRaw, 10);
+     const sqNum = (sqRaw === "" || !Number.isFinite(sqN)) ? null : Math.max(0, sqN);
     const payload = {
       name: get("name").trim(),
       price: parseInt(get("price")) || 0,
@@ -1649,7 +1774,8 @@ function bindProdCards(wrap){
       discount_pct: (!discountNum || discountNum <= 0) ? null : Math.min(90, Math.round(discountNum)),
       active: get("active") === "true",
       img: imageUrl, gallery: Array.from(card.querySelectorAll('[data-gallery-wrap] input')).map(el => el.value.trim()).filter(Boolean),
-      desc: get("desc").trim(), fabric: get("fabric").trim() || null, options: { sizes: parseSizes(get("sizes")), colors: parseColors(get("colors")) },
+      desc: get("desc").trim(), fabric: get("fabric").trim() || null, options: { sizes: parseSizes(get("sizes")), colors: parseColors(get("colors")), items_left: ilNum, stock_qty: sqNum },
+      seo_title: cleanSeoText(get("seo_title"), 70), seo_description: cleanSeoText(get("seo_description"), 200), seo_noindex: !!card.querySelector('[data-f="seo_noindex"]').checked,
     };
     const { error } = await sb.from("products").update(payload).eq("id", +b.dataset.save).eq("store_id", STORE_ID);
     if (error) {
@@ -1739,9 +1865,16 @@ async function loadCategories(){
     const oldCat = (CATEGORIES_CACHE.find(c => c.id === id) || {}).name || "";
     const renamed = oldCat && oldCat !== name;
     if (renamed && oldCat === "General"){ showToast("General category ka naam nahi badal sakte.", "err"); return; }
+    /* [CAT-RENAME] Duplicate pre-check (case-insensitive): "Fashion" aur
+       "fashion" dono hon to dono ka link /category/fashion banega aur page
+       ulajh jayega — server unique sirf exact naam rokta hai, is liye UI
+       pehle hi rok de. Apni hi category (case-only rename) allowed hai. */
+    if (renamed && CATEGORIES_CACHE.some(c => c.id !== id && String(c.name || "").trim().toLowerCase() === name.toLowerCase())){
+      showToast("Is naam ki category pehle se maujood hai.", "err"); return;
+    }
     const affected = renamed ? PRODUCTS_CACHE.filter(p => p.cat === oldCat).length : 0;
-    if (renamed && affected > 0){
-      if (!confirm(`${affected} products is category mein hain — rename karne se un ka category bhi badal jayega?`)) return;
+    if (renamed){
+      if (!confirm(affected + " products is category mein hain — rename karne se un ki category bhi badal jayegi, aur category ka link bhi naya ho jayega (purana link kaam nahi karega). Aage barhein?")) return;
     }
     let image = tr.querySelector("[data-cimg]").value.trim();
     /* L-19: category replace se pehle purani image capture karein. */
@@ -1760,6 +1893,7 @@ async function loadCategories(){
         if (rErr){
           const m = String(rErr.message || "");
           if (/duplicate|unique/i.test(m)) throw new Error("Is naam ki category pehle se maujood hai.");
+          if (/owner or admin only/i.test(m)) throw new Error("Category ka naam sirf Owner/Admin badal sakta hai.");
           throw rErr;
         }
         moved = Number(movedCount) || 0;
@@ -1812,7 +1946,7 @@ async function loadCategories(){
        products General par, phir category delete, aik transaction mein. */
     const { data: moved, error } = await sb.rpc("delete_category_reassign", { p_store_id: STORE_ID, p_name: catName });
     if (error){
-      const msg = /General/i.test(error.message) ? "General category delete nahi ho sakti." : error.message;
+      const msg = /General/i.test(error.message) ? "General category delete nahi ho sakti." : (/owner or admin only/i.test(error.message) ? "Category sirf Owner/Admin delete kar sakta hai." : error.message);
       showToast("Delete fail: " + msg, "err");
       return;
     }
@@ -1826,6 +1960,10 @@ $("#addCategoryBtn").onclick = async () => {
   const name = $("#catNewName").value.trim();
   const msg = $("#catMsg");
   if (!name){ msg.textContent = "Pehle category ka naam likhein."; msg.className = "msg err"; return; }
+  /* [CAT-RENAME] Duplicate pre-check (case-insensitive) — rename wala hi rule. */
+  if (CATEGORIES_CACHE.some(c => String(c.name || "").trim().toLowerCase() === name.toLowerCase())){
+    msg.textContent = "Is naam ki category pehle se maujood hai."; msg.className = "msg err"; return;
+  }
   const btn = $("#addCategoryBtn");
   btn.disabled = true; btn.textContent = "Adding…";
   try {
@@ -2041,11 +2179,11 @@ async function loadDashboard(){
 
 /* ---------- Store Settings ---------- */
 function normalizeHeroSlides(rawHero){
-  const blank = { pill: "", title: "", subtitle: "", button: "", image: "", visible: true };
+  const blank = { pill: "", title: "", subtitle: "", button: "", image: "", mobile_image: "", visible: true };
   if (!Array.isArray(rawHero) || !rawHero.length) return JSON.parse(JSON.stringify(ADMIN_DEFAULT_SETTINGS.hero));
   return rawHero.slice(0, 4).map(s => {
     const d = { ...blank };
-    if (s && typeof s === "object") ["pill", "title", "subtitle", "button", "image"].forEach(k => { if (typeof s[k] === "string") d[k] = s[k]; });
+    if (s && typeof s === "object") ["pill", "title", "subtitle", "button", "image", "mobile_image"].forEach(k => { if (typeof s[k] === "string") d[k] = s[k]; });
     if (s && typeof s === "object") d.visible = s.visible !== false;
     return d;
   });
@@ -2118,7 +2256,7 @@ var V4_CONTENT_BOXES = [
 { wrap: "cntCollPagesWrap", key: "collectionPages" },
 { wrap: "cntCustomPagesWrap", key: "generic" },
 { wrap: "cntReelsWrap", key: "instaReels" },
-{ wrap: "cntBlogWrap", key: "blogPosts" }
+{ wrap: "cntBlogWrap", key: "generic" }
 ];
 function v4BoxVisibleForTheme(boxKey, def){
 if (!def || !def.settingsSchema) return true; /* V3 path — koi def nahi, ya stub def (settingsSchema nahi): aaj jaisa, sab dikhe */
@@ -2241,12 +2379,27 @@ function mergeAdminSettings(raw){
     return { product: cs(x.product), name: cs(x.name), city: cs(x.city), rating: Number.isFinite(r) ? Math.min(5, Math.max(1, r)) : 5, text: cs(x.text) };
   });
   if (Array.isArray(raw.budgetTiles)) out.budgetTiles = raw.budgetTiles.filter(x => x && typeof x === "object").map(x => ({ label: cs(x.label), amount: cs(x.amount), note: cs(x.note), budget: cs(x.budget) }));
-  if (Array.isArray(raw.trustItems)) out.trustItems = raw.trustItems.filter(x => x && typeof x === "object").map(x => ({ title: cs(x.title), sub: cs(x.sub) })); /* V3.6: Instagram reels + blog */ if (typeof raw.instaHandle === "string") out.instaHandle = raw.instaHandle.trim(); if (Array.isArray(raw.instaReels)) out.instaReels = raw.instaReels.filter(x => x && typeof x === "object").map(x => ({ user: cs(x.user), avatar: cs(x.avatar), video: cs(x.video), poster: cs(x.poster), title: cs(x.title) })); if (Array.isArray(raw.blogPosts)) out.blogPosts = raw.blogPosts.filter(x => x && typeof x === "object").map(x => ({ title: cs(x.title), excerpt: cs(x.excerpt), img: cs(x.img), link: cs(x.link) })); if (typeof raw.showReels === "boolean") out.showReels = raw.showReels; if (typeof raw.showBlog === "boolean") out.showBlog = raw.showBlog; /* V3.9: fashion toggles + section/PDP text. */ if (typeof raw.showSizes === "boolean") out.showSizes = raw.showSizes; if (typeof raw.showColors === "boolean") out.showColors = raw.showColors; if (typeof raw.showDisclaimer === "boolean") out.showDisclaimer = raw.showDisclaimer; if (raw.sectionText && typeof raw.sectionText === "object"){ SECTION_TEXT_KEYS_ADMIN.forEach(k => { const v = raw.sectionText[k]; if (v && typeof v === "object") out.sectionText[k] = { eyebrow: String(v.eyebrow || ""), title: String(v.title || "") }; }); } if (raw.pdpText && typeof raw.pdpText === "object"){ ["details", "related", "delivery"].forEach(k => { if (typeof raw.pdpText[k] === "string") out.pdpText[k] = raw.pdpText[k]; }); } const luxCs = v => String(v || ""); if (Array.isArray(raw.luxuryTiles)) out.luxuryTiles = raw.luxuryTiles.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat), img: luxCs(x.img) })).filter(x => x.label || x.cat || x.img).slice(0, 4); if (Array.isArray(raw.luxuryTabs)) out.luxuryTabs = raw.luxuryTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (raw.luxuryBanner && typeof raw.luxuryBanner === "object"){ ["img", "eyebrow", "title", "button", "cat"].forEach(k => { if (typeof raw.luxuryBanner[k] === "string") out.luxuryBanner[k] = raw.luxuryBanner[k]; }); } if (Array.isArray(raw.luxuryRtwTabs)) out.luxuryRtwTabs = raw.luxuryRtwTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (Array.isArray(raw.collectionPages)) out.collectionPages = raw.collectionPages.filter(x => x && typeof x === "object").map(x => ({ cat: luxCs(x.cat), title: luxCs(x.title), subtitle: luxCs(x.subtitle), img: luxCs(x.img) })).filter(x => x.cat).slice(0, 12); if (Array.isArray(raw.customPages)) out.customPages = raw.customPages.filter(x => x && typeof x === "object").map(x => ({ slug: String(x.slug || "").trim().toLowerCase(), title: luxCs(x.title), body: String(x.body || "").slice(0, 20000), seoTitle: luxCs(x.seoTitle), showInHeader: x.showInHeader === true, showInFooter: x.showInFooter === true })).filter(x => x.slug).slice(0, 20); /* V5 Phase 5: Meta + custom code — whitelist rebuild; capiToken yahan KABHI nahi (wo store_meta_secrets mein hai, Part B). */ if (raw.meta && typeof raw.meta === "object"){ out.meta = { pixelId: String(raw.meta.pixelId || "").replace(/[^0-9]/g, "").slice(0, 20), capiEnabled: raw.meta.capiEnabled === true, testEventCode: String(raw.meta.testEventCode || "").slice(0, 64), hasCapiToken: raw.meta.hasCapiToken === true, capiTokenLast4: String(raw.meta.capiTokenLast4 || "").slice(-4) }; } if (raw.customCode && typeof raw.customCode === "object"){ out.customCode = { head: String(raw.customCode.head || "").slice(0, 50000), body: String(raw.customCode.body || "").slice(0, 50000) }; }
+  if (Array.isArray(raw.trustItems)) out.trustItems = raw.trustItems.filter(x => x && typeof x === "object").map(x => ({ title: cs(x.title), sub: cs(x.sub) })); /* V3.6: Instagram reels + blog */ if (typeof raw.instaHandle === "string") out.instaHandle = raw.instaHandle.trim(); if (Array.isArray(raw.instaReels)) out.instaReels = raw.instaReels.filter(x => x && typeof x === "object").map(x => ({ user: cs(x.user), avatar: cs(x.avatar), video: cs(x.video), poster: cs(x.poster), title: cs(x.title) })); if (Array.isArray(raw.blogPosts)) out.blogPosts = raw.blogPosts.filter(x => x && typeof x === "object").map(x => ({ title: cs(x.title), excerpt: cs(x.excerpt), img: cs(x.img), link: cs(x.link), slug: cs(x.slug), body: cs(x.body), date: cs(x.date), seoTitle: cs(x.seoTitle), imgAlt: cs(x.imgAlt), authorName: cs(x.authorName), authorRole: cs(x.authorRole), authorImg: cs(x.authorImg) })); if (typeof raw.showReels === "boolean") out.showReels = raw.showReels; if (typeof raw.showBlog === "boolean") out.showBlog = raw.showBlog; /* V3.9: fashion toggles + section/PDP text. */ if (typeof raw.showSizes === "boolean") out.showSizes = raw.showSizes; if (typeof raw.showColors === "boolean") out.showColors = raw.showColors; if (typeof raw.showDisclaimer === "boolean") out.showDisclaimer = raw.showDisclaimer; if (raw.sectionText && typeof raw.sectionText === "object"){ SECTION_TEXT_KEYS_ADMIN.forEach(k => { const v = raw.sectionText[k]; if (v && typeof v === "object") out.sectionText[k] = { eyebrow: String(v.eyebrow || ""), title: String(v.title || "") }; }); } if (raw.pdpText && typeof raw.pdpText === "object"){ ["details", "related", "delivery"].forEach(k => { if (typeof raw.pdpText[k] === "string") out.pdpText[k] = raw.pdpText[k]; }); } const luxCs = v => String(v || ""); if (Array.isArray(raw.luxuryTiles)) out.luxuryTiles = raw.luxuryTiles.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat), img: luxCs(x.img) })).filter(x => x.label || x.cat || x.img).slice(0, 4); if (Array.isArray(raw.luxuryTabs)) out.luxuryTabs = raw.luxuryTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (raw.luxuryBanner && typeof raw.luxuryBanner === "object"){ ["img", "eyebrow", "title", "button", "cat"].forEach(k => { if (typeof raw.luxuryBanner[k] === "string") out.luxuryBanner[k] = raw.luxuryBanner[k]; }); } if (Array.isArray(raw.luxuryRtwTabs)) out.luxuryRtwTabs = raw.luxuryRtwTabs.filter(x => x && typeof x === "object").map(x => ({ label: luxCs(x.label), cat: luxCs(x.cat) })).filter(x => x.label || x.cat).slice(0, 4); if (Array.isArray(raw.collectionPages)) out.collectionPages = raw.collectionPages.filter(x => x && typeof x === "object").map(x => ({ cat: luxCs(x.cat), title: luxCs(x.title), subtitle: luxCs(x.subtitle), img: luxCs(x.img) })).filter(x => x.cat).slice(0, 12); if (Array.isArray(raw.customPages)) out.customPages = raw.customPages.filter(x => x && typeof x === "object").map(x => ({ slug: String(x.slug || "").trim().toLowerCase(), title: luxCs(x.title), body: String(x.body || "").slice(0, 20000), seoTitle: luxCs(x.seoTitle), showInHeader: x.showInHeader === true, showInFooter: x.showInFooter === true })).filter(x => x.slug).slice(0, 20); /* V5 Phase 5: Meta + custom code — whitelist rebuild; capiToken yahan KABHI nahi (wo store_meta_secrets mein hai, Part B). */ if (raw.meta && typeof raw.meta === "object"){ out.meta = { pixelId: String(raw.meta.pixelId || "").replace(/[^0-9]/g, "").slice(0, 20), capiEnabled: raw.meta.capiEnabled === true, testEventCode: String(raw.meta.testEventCode || "").slice(0, 64), hasCapiToken: raw.meta.hasCapiToken === true, capiTokenLast4: String(raw.meta.capiTokenLast4 || "").slice(-4) }; } if (raw.customCode && typeof raw.customCode === "object"){ out.customCode = { head: String(raw.customCode.head || "").slice(0, 50000), body: String(raw.customCode.body || "").slice(0, 50000) }; }
+  if (raw.webtools && typeof raw.webtools === "object"){ out.webtools = wtSanitize(raw.webtools); } /* [WEB-TOOLS] */
+  if (raw.waMessages && typeof raw.waMessages === "object"){ out.waMessages = waMsgSanitize(raw.waMessages); } /* [WA-MESSAGE] */
+  if (raw.reviewsEnabled === false) out.reviewsEnabled = false; /* [REVIEWS-TOGGLE] sirf asal false band, missing/ghalat = on */
   if (typeof raw.whatsapp_number === "string") out.whatsapp_number = raw.whatsapp_number.trim();
   /* [FLAT-FEE] Store-level flat delivery fee: plain non-negative integer, else unset. */
   if (typeof raw.delivery_fee_flat === "number" && isFinite(raw.delivery_fee_flat)) out.delivery_fee_flat = Math.max(0, Math.floor(raw.delivery_fee_flat));
   /* [FREE-DELIVERY] Free-delivery threshold: plain non-negative integer, else unset. */
   if (typeof raw.free_delivery_min === "number" && isFinite(raw.free_delivery_min)) out.free_delivery_min = Math.max(0, Math.floor(raw.free_delivery_min));
+  /* [MEGA-SALE] Sale end date: sirf valid ISO date string qabool; khaali/ghalat = null (rolling). */
+  if (typeof raw.mega_sale_end === "string" && raw.mega_sale_end.trim()){ const _md = new Date(raw.mega_sale_end.trim()); if (isFinite(_md.getTime())) out.mega_sale_end = raw.mega_sale_end.trim(); }
+  /* [LIVE-COUNTER] Live counter settings: booleans as-is; numbers clamped. */
+  if (typeof raw.live_show === "boolean") out.live_show = raw.live_show;
+  if (typeof raw.live_sold_min === "number" && isFinite(raw.live_sold_min)) out.live_sold_min = Math.max(0, Math.min(10000, Math.floor(raw.live_sold_min)));
+  if (typeof raw.live_sold_max === "number" && isFinite(raw.live_sold_max)) out.live_sold_max = Math.max(0, Math.min(10000, Math.floor(raw.live_sold_max)));
+  if (typeof raw.live_view_min === "number" && isFinite(raw.live_view_min)) out.live_view_min = Math.max(0, Math.min(1000, Math.floor(raw.live_view_min)));
+  if (typeof raw.live_view_max === "number" && isFinite(raw.live_view_max)) out.live_view_max = Math.max(0, Math.min(1000, Math.floor(raw.live_view_max)));
+  if (typeof raw.live_step === "number" && isFinite(raw.live_step)) out.live_step = Math.max(1, Math.min(5, Math.floor(raw.live_step)));
+  if (typeof raw.live_interval_sec === "number" && isFinite(raw.live_interval_sec)) out.live_interval_sec = Math.max(2, Math.min(60, Math.floor(raw.live_interval_sec)));
+  if (typeof raw.live_stock_show === "boolean") out.live_stock_show = raw.live_stock_show;
+  if (typeof raw.live_stock_limit === "number" && isFinite(raw.live_stock_limit)) out.live_stock_limit = Math.max(1, Math.min(100, Math.floor(raw.live_stock_limit)));
   /* V3 Part B: SEO fields */
   if (typeof raw.seo_title === "string") out.seo_title = raw.seo_title;
   if (typeof raw.seo_description === "string") out.seo_description = raw.seo_description;
@@ -2301,6 +2454,7 @@ function mergeAdminSettings(raw){
     }
   }
   if (typeof raw.logo_url === "string") out.logo_url = raw.logo_url;
+  if (typeof raw.favicon_url === "string") out.favicon_url = raw.favicon_url;
   if (raw.socials && typeof raw.socials === "object") Object.keys(out.socials).forEach(k => { if (typeof raw.socials[k] === "string") out.socials[k] = raw.socials[k]; });
   const cleanLinks = arr => Array.isArray(arr) ? arr.filter(l => l && typeof l === "object").map(l => ({ label: String(l.label || ""), url: String(l.url || "") })) : [];
   out.menu_links = cleanLinks(raw.menu_links);
@@ -2341,10 +2495,10 @@ function renderHeroEditor(){
         </div>
         <div>
           <label>Subtitle</label><textarea data-hf="subtitle" rows="2">${esc(h.subtitle || "")}</textarea>
-          <label>Image URL</label><input data-hf="image" value="${esc(h.image || "")}">
+          <label>Desktop Banner Image URL</label><input data-hf="image" value="${esc(h.image || "")}">
           <label>Ya apni hero image upload karein</label>
           <div class="upload-row"><input type="file" data-hfile accept="image/*"></div>
-          <p class="upload-msg" data-hmsg></p>
+          <p class="upload-msg" data-hmsg></p><label>Mobile Banner Image URL</label><input data-hf="mobile_image" value="${esc(h.mobile_image || h.image_mobile || "")}" placeholder="https://... (mobile banner: 1080x1080 ya 1080x1350)"><label>Ya mobile banner upload karein</label><div class="upload-row"><input type="file" data-hfile-mobile accept="image/*"></div>
         </div>
       </div>
     </div>`).join("");
@@ -2360,7 +2514,7 @@ function syncHeroFromDom(){
   if (!boxes.length) return;
   heroState = boxes.map(box => {
     const get = f => box.querySelector(`[data-hf="${f}"]`).value;
-    return { pill: get("pill"), title: get("title"), subtitle: get("subtitle"), button: get("button"), image: get("image"), visible: box.querySelector("[data-hvis]").checked };
+    return { pill: get("pill"), title: get("title"), subtitle: get("subtitle"), button: get("button"), image: get("image"), mobile_image: get("mobile_image"), visible: box.querySelector("[data-hvis]").checked };
   });
 }
 async function collectHeroSlides(){
@@ -2370,7 +2524,7 @@ async function collectHeroSlides(){
   const slides = [];
   for (const box of boxes){
     const get = f => box.querySelector(`[data-hf="${f}"]`).value.trim();
-    let image = get("image");
+    let image = get("image"); let mobile_image = get("mobile_image");
     const file = box.querySelector("[data-hfile]").files[0];
     if (file){
       const msg = box.querySelector("[data-hmsg]");
@@ -2380,7 +2534,7 @@ async function collectHeroSlides(){
       box.querySelector("[data-hfile]").value = "";
       setUploadMsg(msg, "✅ Hero image upload complete.", "ok");
     }
-    slides.push({ pill: get("pill"), title: get("title"), subtitle: get("subtitle"), button: get("button"), image, visible: box.querySelector("[data-hvis]").checked });
+    const mobileFile = box.querySelector("[data-hfile-mobile]").files[0]; if (mobileFile){ const msg = box.querySelector("[data-hmsg]"); setUploadMsg(msg, "Mobile banner upload ho raha hai..."); mobile_image = await uploadImage(mobileFile, `hero/slide-${slides.length + 1}-mobile`); box.querySelector('[data-hf="mobile_image"]').value = mobile_image; box.querySelector("[data-hfile-mobile]").value = ""; setUploadMsg(msg, "Mobile banner upload complete.", "ok"); } slides.push({ pill: get("pill"), title: get("title"), subtitle: get("subtitle"), button: get("button"), image, mobile_image, visible: box.querySelector("[data-hvis]").checked });
   }
   return slides.length ? slides : JSON.parse(JSON.stringify(ADMIN_DEFAULT_SETTINGS.hero));
 }
@@ -2390,6 +2544,8 @@ async function collectHeroSlides(){
   heroState.push({ pill: "", title: "", subtitle: "", button: "SHOP NOW", image: "", visible: true });
   renderHeroEditor();
 };
+/* [MEGA-SALE] (2026-12-10): end-date clear button — input khaali karein (Save par rolling). */
+const _mseClearBtn = $("#clearMegaSaleEndBtn"); if (_mseClearBtn) _mseClearBtn.onclick = () => { const _i = $("#setMegaSaleEnd"); if (_i) _i.value = ""; };
 /* ---------- V5 Phase 2a: "Sections" tab — sab section editing aik jagah ----------
    Har section (SECTION_DEFS, 21 keys) ka aik card: style controls
    (settings.sectionStyles) + heading eyebrow/title (settings.sectionText).
@@ -2581,8 +2737,36 @@ function readSectionsText(){
 function fillSettings(s){
   $("#setStoreName").value = s.store_name;
   $("#setWhatsapp").value = s.whatsapp_number;
+  var _waO = document.getElementById("setWaOrderMsg"); if (_waO) _waO.value = (s.waMessages || {}).orderConfirm || ""; /* [WA-MESSAGE] */
+  var _waG = document.getElementById("setWaGreeting"); if (_waG) _waG.value = (s.waMessages || {}).greeting || "";
+  var _waT = document.getElementById("setWaConfirmEnabled"); if (_waT) _waT.checked = (s.waMessages || {}).confirmEnabled !== false; /* [WA-TOGGLE] */
+  var _rvT = document.getElementById("rvEnabledToggle"); if (_rvT){ _rvT.checked = s.reviewsEnabled !== false; _rvT.disabled = effRole() === "staff"; } /* [REVIEWS-TOGGLE] staff badal nahi sakta */
   const dff = $("#setDeliveryFeeFlat"); if (dff) dff.value = (s.delivery_fee_flat === null || s.delivery_fee_flat === undefined) ? "" : String(s.delivery_fee_flat);
   const fdm = $("#setFreeDeliveryMin"); if (fdm) fdm.value = (s.free_delivery_min === null || s.free_delivery_min === undefined) ? "" : String(s.free_delivery_min);
+  /* [LIVE-COUNTER] Live counter inputs — numbers String, khaali jab null/undefined; checkboxes checked jab value !== false. */
+  const _lv = (id, v) => { const el = $(id); if (el) el.value = (v === null || v === undefined) ? "" : String(v); };
+  const _lc = (id, v) => { const el = $(id); if (el) el.checked = (v !== false); };
+  _lc("#setLiveShow", s.live_show);
+  _lv("#setLiveSoldMin", s.live_sold_min);
+  _lv("#setLiveSoldMax", s.live_sold_max);
+  _lv("#setLiveViewMin", s.live_view_min);
+  _lv("#setLiveViewMax", s.live_view_max);
+  _lv("#setLiveStep", s.live_step);
+  _lv("#setLiveIntervalSec", s.live_interval_sec);
+  _lc("#setLiveStockShow", s.live_stock_show);
+  _lv("#setLiveStockLimit", s.live_stock_limit);
+  /* [MEGA-SALE] End date input — stored ISO (UTC) ko local datetime-local value mein badlein; khaali/null = rolling. */
+  const _msEl = $("#setMegaSaleEnd");
+  if (_msEl){
+    const _msRaw = s.mega_sale_end;
+    if (typeof _msRaw === "string" && _msRaw.trim()){
+      const _msD = new Date(_msRaw.trim());
+      if (isFinite(_msD.getTime())){
+        const _p = n => String(n).padStart(2, "0");
+        _msEl.value = _msD.getFullYear() + "-" + _p(_msD.getMonth() + 1) + "-" + _p(_msD.getDate()) + "T" + _p(_msD.getHours()) + ":" + _p(_msD.getMinutes());
+      } else { _msEl.value = ""; }
+    } else { _msEl.value = ""; }
+  }
   /* V3 Part B: SEO */
   if ($("#setSeoTitle")) $("#setSeoTitle").value = s.seo_title || "";
   if ($("#setSeoDesc")) $("#setSeoDesc").value = s.seo_description || "";
@@ -2601,6 +2785,7 @@ function fillSettings(s){
   document.querySelectorAll("[data-sec]").forEach(cb => { cb.checked = s.sections[cb.dataset.sec] !== false; });
   document.querySelectorAll("[data-pol]").forEach(ta => { ta.value = s.policies[ta.dataset.pol] || ""; });
   $("#profLogo").value = s.profile.logo_url || "";
+  $("#profFavicon").value = s.favicon_url || "";
   $("#profEmail").value = s.profile.email || "";
   $("#profPhone").value = s.profile.phone || "";
   $("#profAddress").value = s.profile.address || "";
@@ -2611,6 +2796,7 @@ function fillSettings(s){
   fillContent(s);
   fillSections(s);
   fillMeta(s); /* V5 Phase 5: Meta tab bharein. */
+  fillWebTools(s); /* [WEB-TOOLS] naye ID fields bharein. */
   /* V4 Phase 2: active theme ke controls dikhayein/chhupayein. */
   applyThemeVisibility();
 }
@@ -3147,7 +3333,21 @@ const FAQ_FIELDS = [["q", "Sawal", "text"], ["a", "Jawab", "textarea"]];
 const REVIEW_FIELDS = [["product", "Product (store jaisa naam)", "text"], ["name", "Customer naam", "text"], ["city", "Sheher", "text"], ["rating", "Rating (1–5)", "number"], ["text", "Review text", "textarea"]];
 const BUDGET_FIELDS = [["label", "Label (UNDER / ★ TOP PICKS)", "text"], ["amount", "Amount (Rs.1,499 / HIGHEST RATED)", "text"], ["note", "Note", "text"], ["budget", "Budget value (1499 ya top)", "text"]];
 const TRUST_FIELDS = [["title", "Title", "text"], ["sub", "Sub text", "text"]];
-const SP_FIELDS = [["name", "Naam", "text"], ["product", "Product", "text"], ["city", "Sheher", "text"], ["amount", "Amount", "text"], ["timeText", "Waqt exact", "text"]]; /* V3.6: Instagram reels + blog (Content tab) */ const REEL_FIELDS = [["user", "Instagram username (makeupbydeenak)", "text"], ["avatar", "Avatar image URL (profile photo)", "text"], ["video", "Video link (MP4 ya Instagram reel link)", "text"], ["poster", "Poster/thumbnail image URL", "text"], ["title", "Caption (Wedding Festive)", "text"]]; const BLOG_FIELDS = [["title", "Post title", "text"], ["excerpt", "Short excerpt", "textarea"], ["img", "Image URL", "text"], ["link", "Read-more link (optional)", "text"]]; const LUX_TILE_FIELDS = [["label", "Tile label (FESTIVE WEAR)", "text"], ["cat", "Category naam (bilkul store jaisa)", "text"], ["img", "Image URL (khaali ho to category ki pehli product image)", "text"]]; const LUX_TAB_FIELDS = [["label", "Tab label (Luxury)", "text"], ["cat", "Category naam (bilkul store jaisa)", "text"]]; const LUX_BANNER_FIELDS = [["img", "Banner image URL", "text"], ["eyebrow", "Upar wala chhota text (eyebrow)", "text"], ["title", "Bara heading", "text"], ["button", "Button label (khaali ho to button nahi dikhega)", "text"], ["cat", "Button kholta hai (category naam)", "text"]]; const COLL_PAGE_FIELDS = [["cat", "Category naam (bilkul store jaisa)", "text"], ["title", "Page title (khaali ho to collection ka naam)", "text"], ["subtitle", "Page subtitle (khaali ho to product count)", "text"], ["img", "Collection banner image URL", "text"]];
+const SP_FIELDS = [["name", "Naam", "text"], ["product", "Product", "text"], ["city", "Sheher", "text"], ["amount", "Amount", "text"], ["timeText", "Waqt exact", "text"]]; /* V3.6: Instagram reels + blog (Content tab) */ const REEL_FIELDS = [["user", "Instagram username (makeupbydeenak)", "text"], ["avatar", "Avatar image URL (profile photo)", "text"], ["video", "Video link (MP4 ya Instagram reel link)", "text"], ["poster", "Poster/thumbnail image URL", "text"], ["title", "Caption (Wedding Festive)", "text"]]; const BLOG_FIELDS = [["title", "Post title (H1 heading)", "text"], ["seoTitle", "SEO title (Google par dikhne wala, khaali ho to post title)", "text"], ["slug", "URL slug (khaali ho to title se banega, masalan ghar-storage-ideas)", "text"], ["date", "Date (YYYY-MM-DD)", "text"], ["excerpt", "Meta description (Google par title ke neeche, 150 alfaaz tak)", "textarea"], ["img", "Image URL", "text"], ["imgAlt", "Image alt text (tasveer ki tafseel, SEO ke liye)", "text"], ["body", "Article body (khaali line = naya paragraph, ## se H2 heading, - se bullet, [text](/product-slug) se product link)", "textarea"], ["authorName", "Author naam (khaali ho to store naam)", "text"], ["authorRole", "Author profession/role (masalan Product Expert)", "text"], ["authorImg", "Author photo URL (DP, gol dikhegi)", "text"], ["link", "Read-more link (optional, sirf jab body khaali ho)", "text"]]; /* [BLOG-UI] Aik hi form: likhein, Publish dabayein, fields khaali, article neeche list mein. */
+var BLOG_STATE = [], BLOG_EDIT = -1;
+function blogComposerHTML(){ return BLOG_FIELDS.map(function(f){ var id = "blogNew_" + f[0]; if (f[2] === "textarea") return '<label>' + esc(f[1]) + '</label><textarea id="' + id + '" rows="' + (f[0] === "body" ? 10 : 3) + '"></textarea>'; var extra = f[0] === "authorName" ? '<label>Author choose karein (pehle se bane hue)</label><select id="blogAuthorSelect"><option value="">Naya author likhein neeche</option></select><p style="color:var(--muted);font-size:12.5px;margin:4px 0">Choose karne par naam, role aur DP khud bhar jayenge. Naya author aik dafa likh kar publish karein, agli dafa list mein aa jayega.</p>' : f[0] === "img" ? '<p style="color:var(--muted);font-size:12.5px;margin:4px 0">Recommended size: 1200 x 675 px (16:9). Is se choti image bhi chalegi, lekin ye size sab se saaf dikhega. Image upload bhi kar sakte hain:</p><input type="file" id="blogNew_imgFile" accept="image/*">' : f[0] === "authorImg" ? '<p style="color:var(--muted);font-size:12.5px;margin:4px 0">Author photo gol (round) dikhegi. Recommended size: 400 x 400 px (square). Upload bhi kar sakte hain:</p><input type="file" id="blogNew_authorImgFile" accept="image/*">' : ""; return '<label>' + esc(f[1]) + '</label><input id="' + id + '">' + extra; }).join("") + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="blogPublishBtn" type="button">Publish karein</button><button class="btn ghost" id="blogClearBtn" type="button">Fields khaali karein</button></div><p id="blogUiMsg" style="color:var(--muted);font-size:13px;margin-top:8px"></p><h4 style="margin:16px 0 8px">Published articles</h4><div id="blogListAdmin"></div>'; }
+function blogHelperHTML(){ return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0"><strong>Article madad (SEO rules)</strong><div id="blogCounts" style="color:var(--muted);font-size:13px;margin:6px 0"></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small ghost" type="button" data-blog-ins="h2">Heading lagayein</button><button class="btn small ghost" type="button" data-blog-ins="bullet">Bullet lagayein</button><button class="btn small ghost" type="button" data-blog-ins="faq">FAQ section lagayein</button><button class="btn small ghost" type="button" data-blog-ins="link">Product link lagayein</button><button class="btn small ghost" type="button" data-blog-ins="img">Image lagayein</button><input type="file" id="blogBodyImgFile" accept="image/*" style="display:none"></div><div id="blogChecklist" style="font-size:13px;margin-top:8px"></div><p style="color:var(--muted);font-size:12.5px;margin:6px 0 0">Rules: 1400-1500 words, SEO title 50-60 characters, meta 140-160 characters, thumbnail 1200x675, alt text, 2-3 product links, FAQ sawal.</p></div>'; }
+async function blogInsertImageFile(file){ var ta = document.getElementById("blogNew_body"); var fi = document.getElementById("blogBodyImgFile"); var btn = document.querySelector('[data-blog-ins="img"]'); if (!ta || !file) return; var start = fi && fi.dataset.cursorStart != null ? Math.min(+fi.dataset.cursorStart, ta.value.length) : (ta.selectionStart == null ? ta.value.length : ta.selectionStart); var end = fi && fi.dataset.cursorEnd != null ? Math.min(Math.max(+fi.dataset.cursorEnd, start), ta.value.length) : start; var label = btn ? btn.textContent : ""; if (btn){ btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.textContent = "⏳ Image upload ho rahi hai…"; } try { var url = await uploadImage(file, "blog"); if (!url) throw new Error("Image upload nahi hui — dobara try karein."); var alt = String(file.name || "Image").replace(/\.[^.]*$/, "").replace(/[\[\]()]/g, " ").replace(/[-_]+/g, " ").trim() || "Image"; var text = "\n\n![" + alt + "](" + url + ")\n\n"; ta.value = ta.value.slice(0, start) + text + ta.value.slice(end); ta.focus(); ta.selectionStart = ta.selectionEnd = start + text.length; blogUpdateCounts(); showToast("Image lag gayi ✅"); } catch (e){ showToast((e && e.message) || "Image upload nahi hui — dobara try karein.", "err"); } finally { if (btn){ btn.disabled = false; btn.removeAttribute("aria-busy"); btn.textContent = label; } if (fi) fi.value = ""; } }
+function blogUpdateCounts(){ var g = function(id){ var e = document.getElementById(id); return e ? e.value : ""; }; var body = g("blogNew_body"); var words = body.trim() ? body.trim().split(/\s+/).length : 0; var c = document.getElementById("blogCounts"); if (c) c.textContent = "Words: " + words + " / 1400-1500 | SEO title: " + g("blogNew_seoTitle").length + " / 50-60 | Meta: " + g("blogNew_excerpt").length + " / 140-160"; var items = [["Thumbnail image", !!g("blogNew_img")], ["Image alt text", !!g("blogNew_imgAlt")], ["FAQ section", /sawal/i.test(body)], ["Product links 2-3", (body.match(/\]\(\//g) || []).length >= 2], ["Author naam", !!g("blogNew_authorName")], ["Words 1400-1500", words >= 1400 && words <= 1500]]; var box = document.getElementById("blogChecklist"); if (box) box.innerHTML = items.map(function(it){ return (it[1] ? "✅ " : "⬜ ") + it[0]; }).join(" &nbsp; "); }
+function blogInsert(kind){ var ta = document.getElementById("blogNew_body"); if (!ta) return; if (kind === "img"){ var fi = document.getElementById("blogBodyImgFile"); if (!fi){ showToast("Image picker nahi mila — page refresh karein.", "err"); return; } fi.dataset.cursorStart = ta.selectionStart == null ? ta.value.length : ta.selectionStart; fi.dataset.cursorEnd = ta.selectionEnd == null ? fi.dataset.cursorStart : ta.selectionEnd; fi.click(); return; } var text = kind === "h2" ? "\n\n## Heading yahan likhein\n\n" : kind === "bullet" ? "\n- Bullet point yahan likhein" : kind === "faq" ? "\n\n## Aksar Poochay Jane Wale Sawal\n\n### Pehla sawal yahan?\nJawab yahan likhein.\n\n### Doosra sawal yahan?\nJawab yahan likhein.\n" : kind === "link" ? "[Product ka naam](/product-slug)" : ""; if (!text) return; var s = ta.selectionStart == null ? ta.value.length : ta.selectionStart; ta.value = ta.value.slice(0, s) + text + ta.value.slice(s); ta.focus(); blogUpdateCounts(); }
+function blogReadComposer(){ var o = {}; BLOG_FIELDS.forEach(function(f){ var el = document.getElementById("blogNew_" + f[0]); o[f[0]] = el ? el.value.trim() : ""; }); return o; }
+function blogAuthorDefaults(){ var last = BLOG_STATE.find(function(b){ return b.authorName; }); return last ? { authorName: last.authorName, authorRole: last.authorRole, authorImg: last.authorImg } : {}; } function blogFillComposer(o){ var src = Object.assign({}, blogAuthorDefaults(), o || {}); if (o && o.title) src = o; BLOG_FIELDS.forEach(function(f){ var el = document.getElementById("blogNew_" + f[0]); if (el) el.value = src[f[0]] || ""; }); var af = document.getElementById("blogNew_authorImgFile"); if (af) af.value = ""; var imf = document.getElementById("blogNew_imgFile"); if (imf) imf.value = ""; var b = document.getElementById("blogPublishBtn"); if (b) b.textContent = BLOG_EDIT >= 0 ? "Update + Publish karein" : "Publish karein"; }
+function blogRenderAuthorSelect(){ var sel = document.getElementById("blogAuthorSelect"); if (!sel) return; var seen = {}, authors = []; BLOG_STATE.forEach(function(b){ if (b.authorName && !seen[b.authorName]){ seen[b.authorName] = true; authors.push(b); } }); sel.innerHTML = '<option value="">Naya author likhein neeche</option>' + authors.map(function(b, i){ return '<option value="' + i + '">' + esc(b.authorName) + (b.authorRole ? " | " + esc(b.authorRole) : "") + '</option>'; }).join(""); sel.onchange = function(){ if (sel.value === "") return; var a = authors[+sel.value]; if (!a) return; ["authorName", "authorRole", "authorImg"].forEach(function(k){ var el = document.getElementById("blogNew_" + k); if (el) el.value = a[k] || ""; }); }; }
+function blogRenderList(){ blogRenderAuthorSelect(); var box = document.getElementById("blogListAdmin"); if (!box) return; box.innerHTML = BLOG_STATE.length ? BLOG_STATE.map(function(b, i){ return '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px"><div><strong>' + esc(b.title || "Untitled") + '</strong><div style="color:var(--muted);font-size:12.5px">' + esc(b.date || "") + (b.slug ? " | /blog/" + esc(b.slug) : "") + '</div></div><div style="display:flex;gap:6px"><button class="btn small ghost" type="button" data-blog-edit="' + i + '">Edit</button><button class="btn small danger" type="button" data-blog-del="' + i + '">Delete</button></div></div>'; }).join("") : '<p style="color:var(--muted);font-size:13.5px">Abhi koi article nahi. Upar likh kar Publish dabayein.</p>'; box.querySelectorAll("[data-blog-edit]").forEach(function(btn){ btn.onclick = function(){ BLOG_EDIT = +btn.dataset.blogEdit; blogFillComposer(BLOG_STATE[BLOG_EDIT]); document.getElementById("cntBlogWrap").scrollIntoView({ behavior: "smooth" }); }; }); box.querySelectorAll("[data-blog-del]").forEach(function(btn){ btn.onclick = function(){ /* delete confirm removed */ BLOG_STATE.splice(+btn.dataset.blogDel, 1); BLOG_EDIT = -1; blogFillComposer({}); blogRenderList(); var s = document.getElementById("saveContentBtn"); if (s) s.click(); }; }); }
+const INDEXNOW_KEY = "a7f3c9e21b4d48f0a6c5e9d2b8173f4a"; async function pingIndexNow(slugOrTitle){ try{ var slug = slugifyPageTitle(slugOrTitle || ""); if (!slug) return; var host = ""; try{ var r = await sb.from("stores").select("custom_domain").eq("id", STORE_ID).maybeSingle(); host = ((r.data && r.data.custom_domain) || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""); }catch(e){} if (!host) host = location.hostname; if (!host || host === "localhost") return; var urls = ["https://" + host + "/blog/" + encodeURIComponent(slug), "https://" + host + "/blog", "https://" + host + "/sitemap.xml"]; var res = await fetch("https://api.indexnow.org/indexnow", { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify({ host: host, key: INDEXNOW_KEY, keyLocation: "https://" + host + "/" + INDEXNOW_KEY + ".txt", urlList: urls }) }); if (res.ok || res.status === 202) showToast("✅ Bing (IndexNow) ko article ki khabar bhej di.", "ok"); }catch(e){} } async function blogPublish(){ var o = blogReadComposer(); window.__indexNowPending = (o.slug || o.title || ""); var fileEl = document.getElementById("blogNew_imgFile"); if (fileEl && fileEl.files && fileEl.files[0]){ var m0 = document.getElementById("blogUiMsg"); if (m0) m0.textContent = "Image upload ho rahi hai..."; try { o.img = await uploadImage(fileEl.files[0], "blog"); } catch (e){ alert("Image upload nahi hui, dobara try karein."); return; } } var aFileEl = document.getElementById("blogNew_authorImgFile"); if (aFileEl && aFileEl.files && aFileEl.files[0]){ try { o.authorImg = await uploadImage(aFileEl.files[0], "blog-author"); } catch (e){ alert("Author image upload nahi hui, dobara try karein."); return; } } if (!o.title){ alert("Pehle Post title likhein."); return; } if (!o.body || o.body.trim().split(/\s+/).length < 100){ alert("Article body khaali ya bohat choti hai. Pehle poora article likhein, phir Publish karein."); return; } if (!o.date) o.date = new Date().toISOString().slice(0, 10); if (BLOG_EDIT >= 0) BLOG_STATE[BLOG_EDIT] = o; else BLOG_STATE.unshift(o); BLOG_EDIT = -1; blogFillComposer({}); blogRenderList(); var m = document.getElementById("blogUiMsg"); if (m) m.textContent = "Article publish ho raha hai..."; var s = document.getElementById("saveContentBtn"); if (s) s.click(); }
+function initBlogAdmin(list){ BLOG_STATE = (Array.isArray(list) ? list : []).map(function(b){ var o = {}; BLOG_FIELDS.forEach(function(f){ o[f[0]] = String((b && b[f[0]]) || ""); }); return o; }).filter(function(b){ return b.title.trim(); }); BLOG_EDIT = -1; var wrap = document.getElementById("cntBlogWrap"); if (!wrap) return; wrap.innerHTML = blogHelperHTML() + blogComposerHTML(); ["blogNew_body", "blogNew_seoTitle", "blogNew_excerpt", "blogNew_img", "blogNew_imgAlt", "blogNew_authorName"].forEach(function(id){ var e = document.getElementById(id); if (e) e.addEventListener("input", blogUpdateCounts); }); wrap.querySelectorAll("[data-blog-ins]").forEach(function(b){ b.onclick = function(){ blogInsert(b.dataset.blogIns); }; }); var blogBodyImgFile = document.getElementById("blogBodyImgFile"); if (blogBodyImgFile) blogBodyImgFile.onchange = function(){ var f = blogBodyImgFile.files && blogBodyImgFile.files[0]; if (f) blogInsertImageFile(f); }; blogUpdateCounts(); blogFillComposer({}); blogRenderList(); var p = document.getElementById("blogPublishBtn"); if (p) p.onclick = blogPublish; var c = document.getElementById("blogClearBtn"); if (c) c.onclick = function(){ BLOG_EDIT = -1; blogFillComposer({}); }; }
+function blogAdminCollect(){ var o = blogReadComposer(); if (o.title && o.body && o.body.trim().split(/\s+/).length >= 100){ if (!o.date) o.date = new Date().toISOString().slice(0, 10); if (BLOG_EDIT >= 0) BLOG_STATE[BLOG_EDIT] = o; else if (!BLOG_STATE.some(function(b){ return b.title === o.title && b.body === o.body; })) BLOG_STATE.unshift(o); BLOG_EDIT = -1; blogFillComposer({}); blogRenderList(); } return BLOG_STATE; }
+const LUX_TILE_FIELDS = [["label", "Tile label (FESTIVE WEAR)", "text"], ["cat", "Category naam (bilkul store jaisa)", "text"], ["img", "Image URL (khaali ho to category ki pehli product image)", "text"]]; const LUX_TAB_FIELDS = [["label", "Tab label (Luxury)", "text"], ["cat", "Category naam (bilkul store jaisa)", "text"]]; const LUX_BANNER_FIELDS = [["img", "Banner image URL", "text"], ["eyebrow", "Upar wala chhota text (eyebrow)", "text"], ["title", "Bara heading", "text"], ["button", "Button label (khaali ho to button nahi dikhega)", "text"], ["cat", "Button kholta hai (category naam)", "text"]]; const COLL_PAGE_FIELDS = [["cat", "Category naam (bilkul store jaisa)", "text"], ["title", "Page title (khaali ho to collection ka naam)", "text"], ["subtitle", "Page subtitle (khaali ho to product count)", "text"], ["img", "Collection banner image URL", "text"]];
 function escAttr(v){ return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
 function cntRowHtml(fields, row, rowClass, wrapId){
   let h = `<div class="${rowClass || "cnt-row"}">`; const upMap = (wrapId && CNT_UPLOAD_FOLDERS[wrapId]) || {};
@@ -3356,7 +3556,7 @@ function fillContent(s){
   renderCntList("cntFaqWrap", s.faqs || [], FAQ_FIELDS);
   renderCntList("cntReviewsWrap", s.reviews || [], REVIEW_FIELDS);
   renderCntList("cntBudgetWrap", s.budgetTiles || [], BUDGET_FIELDS);
-  renderCntList("cntTrustWrap", s.trustItems || [], TRUST_FIELDS); /* V3.6: Instagram + blog (checkboxes: stored false ho to uncheck). */ if (g("cntInstaHandle")) g("cntInstaHandle").value = s.instaHandle || ""; if (g("cntShowReels")) g("cntShowReels").checked = s.showReels !== false; if (g("cntShowBlog")) g("cntShowBlog").checked = s.showBlog !== false; /* V3.9: fashion toggles + section/PDP text. */ if (g("cntShowSizes")) g("cntShowSizes").checked = s.showSizes !== false; if (g("cntShowColors")) g("cntShowColors").checked = s.showColors !== false; if (g("cntShowDisclaimer")) g("cntShowDisclaimer").checked = s.showDisclaimer !== false; SECTION_TEXT_KEYS_ADMIN.forEach(k => { if (g("cntSec_" + k + "_eyebrow")) g("cntSec_" + k + "_eyebrow").value = (s.sectionText && s.sectionText[k] && s.sectionText[k].eyebrow) || ""; if (g("cntSec_" + k + "_title")) g("cntSec_" + k + "_title").value = (s.sectionText && s.sectionText[k] && s.sectionText[k].title) || "";}); if (g("cntPdpDetails")) g("cntPdpDetails").value = (s.pdpText && s.pdpText.details) || ""; if (g("cntPdpRelated")) g("cntPdpRelated").value = (s.pdpText && s.pdpText.related) || ""; if (g("cntPdpDelivery")) g("cntPdpDelivery").value = (s.pdpText && s.pdpText.delivery) || ""; /* V3.10: Luxury tiles/tabs/banner. */ renderCntList("cntLuxTilesWrap", s.luxuryTiles || [], LUX_TILE_FIELDS); renderCntList("cntLuxTabsWrap", s.luxuryTabs || [], LUX_TAB_FIELDS); /* V3.11: Ready To Wear tabs + Editorial slider banners. */ renderCntList("cntLuxRtwTabsWrap", s.luxuryRtwTabs || [], LUX_TAB_FIELDS); renderCntList("cntLuxBannersWrap", s.luxuryBanners || [], LUX_BANNER_FIELDS); renderCntList("cntCollPagesWrap", s.collectionPages || [], COLL_PAGE_FIELDS); renderCustomPages(s.customPages || []); renderCntList("cntReelsWrap", s.instaReels || [], REEL_FIELDS); renderCntList("cntBlogWrap", s.blogPosts || [], BLOG_FIELDS);
+  renderCntList("cntTrustWrap", s.trustItems || [], TRUST_FIELDS); /* V3.6: Instagram + blog (checkboxes: stored false ho to uncheck). */ if (g("cntInstaHandle")) g("cntInstaHandle").value = s.instaHandle || ""; if (g("cntShowReels")) g("cntShowReels").checked = s.showReels !== false; if (g("cntShowBlog")) g("cntShowBlog").checked = s.showBlog !== false; /* V3.9: fashion toggles + section/PDP text. */ if (g("cntShowSizes")) g("cntShowSizes").checked = s.showSizes !== false; if (g("cntShowColors")) g("cntShowColors").checked = s.showColors !== false; if (g("cntShowDisclaimer")) g("cntShowDisclaimer").checked = s.showDisclaimer !== false; SECTION_TEXT_KEYS_ADMIN.forEach(k => { if (g("cntSec_" + k + "_eyebrow")) g("cntSec_" + k + "_eyebrow").value = (s.sectionText && s.sectionText[k] && s.sectionText[k].eyebrow) || ""; if (g("cntSec_" + k + "_title")) g("cntSec_" + k + "_title").value = (s.sectionText && s.sectionText[k] && s.sectionText[k].title) || "";}); if (g("cntPdpDetails")) g("cntPdpDetails").value = (s.pdpText && s.pdpText.details) || ""; if (g("cntPdpRelated")) g("cntPdpRelated").value = (s.pdpText && s.pdpText.related) || ""; if (g("cntPdpDelivery")) g("cntPdpDelivery").value = (s.pdpText && s.pdpText.delivery) || ""; /* V3.10: Luxury tiles/tabs/banner. */ renderCntList("cntLuxTilesWrap", s.luxuryTiles || [], LUX_TILE_FIELDS); renderCntList("cntLuxTabsWrap", s.luxuryTabs || [], LUX_TAB_FIELDS); /* V3.11: Ready To Wear tabs + Editorial slider banners. */ renderCntList("cntLuxRtwTabsWrap", s.luxuryRtwTabs || [], LUX_TAB_FIELDS); renderCntList("cntLuxBannersWrap", s.luxuryBanners || [], LUX_BANNER_FIELDS); renderCntList("cntCollPagesWrap", s.collectionPages || [], COLL_PAGE_FIELDS); renderCustomPages(s.customPages || []); renderCntList("cntReelsWrap", s.instaReels || [], REEL_FIELDS); initBlogAdmin(s.blogPosts || []);
   contentFilled = true;
 }
 function addCntRow(wrapId, fields, rowClass){
@@ -3369,7 +3569,7 @@ $("#addCntHowBtn").onclick = () => addCntRow("cntHowWrap", HOW_FIELDS);
 $("#addCntFaqBtn").onclick = () => addCntRow("cntFaqWrap", FAQ_FIELDS);
 $("#addCntReviewsBtn").onclick = () => addCntRow("cntReviewsWrap", REVIEW_FIELDS);
 $("#addCntBudgetBtn").onclick = () => addCntRow("cntBudgetWrap", BUDGET_FIELDS);
-$("#addCntTrustBtn").onclick = () => addCntRow("cntTrustWrap", TRUST_FIELDS); $("#addCntReelsBtn").onclick = () => addCntRow("cntReelsWrap", REEL_FIELDS); $("#addCntBlogBtn").onclick = () => addCntRow("cntBlogWrap", BLOG_FIELDS); document.getElementById("addCntLuxTilesBtn").onclick = () => addCntRow("cntLuxTilesWrap", LUX_TILE_FIELDS); document.getElementById("addCntLuxTabsBtn").onclick = () => addCntRow("cntLuxTabsWrap", LUX_TAB_FIELDS); $("#addCntLuxRtwTabsBtn").onclick = () => addCntRow("cntLuxRtwTabsWrap", LUX_TAB_FIELDS); $("#addCntLuxBannersBtn").onclick = () => addCntRow("cntLuxBannersWrap", LUX_BANNER_FIELDS); document.getElementById("addCntCollPagesBtn").onclick = () => addCntRow("cntCollPagesWrap", COLL_PAGE_FIELDS); /* V5 Phase 4: null-guard — HTML box (commit 3) se pehle JS aaye to admin na toote. */ const _acpb = document.getElementById("addCntCustomPagesBtn"); if (_acpb) _acpb.onclick = () => addCustomPageRow();
+$("#addCntTrustBtn").onclick = () => addCntRow("cntTrustWrap", TRUST_FIELDS); $("#addCntReelsBtn").onclick = () => addCntRow("cntReelsWrap", REEL_FIELDS); $("#addCntBlogBtn").onclick = () => { BLOG_EDIT = -1; blogFillComposer({}); document.getElementById("cntBlogWrap").scrollIntoView({ behavior: "smooth" }); }; document.getElementById("addCntLuxTilesBtn").onclick = () => addCntRow("cntLuxTilesWrap", LUX_TILE_FIELDS); document.getElementById("addCntLuxTabsBtn").onclick = () => addCntRow("cntLuxTabsWrap", LUX_TAB_FIELDS); $("#addCntLuxRtwTabsBtn").onclick = () => addCntRow("cntLuxRtwTabsWrap", LUX_TAB_FIELDS); $("#addCntLuxBannersBtn").onclick = () => addCntRow("cntLuxBannersWrap", LUX_BANNER_FIELDS); document.getElementById("addCntCollPagesBtn").onclick = () => addCntRow("cntCollPagesWrap", COLL_PAGE_FIELDS); /* V5 Phase 4: null-guard — HTML box (commit 3) se pehle JS aaye to admin na toote. */ const _acpb = document.getElementById("addCntCustomPagesBtn"); if (_acpb) _acpb.onclick = () => addCustomPageRow();
 $("#addSpEntryBtn").onclick = () => addCntRow("spEntriesWrap", SP_FIELDS, "sp-row cnt-row");
 function renderSpEntries(entries){
   renderCntList("spEntriesWrap", entries || [], SP_FIELDS, "sp-row cnt-row");
@@ -3386,6 +3586,85 @@ function readSpEntries(){
 /* ---------- (A) Luxury auto-seed: theme-apply par 7 categories ----------    Jab admin Appearance se Luxury theme save karta hai aur store ka Luxury    content bilkul khaali hai (tiles/tabs/banners/reels — sab khaali), to 7    Luxury categories auto-ban jati hain jo store mein pehle se na hon.    VALUES seed nahi hoti (na shopnest ki, na images/handle) — sirf structure.    Kabhi overwrite nahi: koi bhi Luxury list non-empty ho to kuch nahi hota.    Seed condition "values empty" hai, "keys absent" nahi — persistAllSettings    har Save par poora merged object likhta hai, is liye khaali keys DB mein    maujood hoti hain. */ const LUXURY_CATEGORIES = ["Luxury", "Daily Wear", "Embroidered", "Pret", "Luxury Pret", "Daily Wear Pret", "Embroidered Pret"]; async function seedLuxuryCategories(savedData){   const empty = v => !Array.isArray(v) || v.length === 0;   try {     if (!savedData || savedData.theme !== "luxury") return { created: 0, skipped: true };     if (!empty(savedData.luxuryTiles) || !empty(savedData.luxuryTabs) || !empty(savedData.luxuryRtwTabs) || !empty(savedData.luxuryBanners) || !empty(savedData.instaReels)) return { created: 0, skipped: true };     const { data: existing, error: e0 } = await sb.from("categories").select("name, sort").eq("store_id", STORE_ID);     if (e0) throw e0;     const have = new Set((existing || []).map(c => String(c.name || "").trim().toLowerCase()));     let maxSort = (existing || []).reduce((m, c) => Math.max(m, Number(c.sort) || 0), 0);     const missing = LUXURY_CATEGORIES.filter(n => !have.has(n.toLowerCase()));     if (!missing.length) return { created: 0, skipped: false };     const rows = missing.map(n => { maxSort += 1; return { store_id: STORE_ID, name: n, image: "", visible: true, sort: maxSort }; });     const { error } = await sb.from("categories").insert(rows);     if (error) throw error;     if (typeof loadCategories === "function") loadCategories();     showToast("👑 Luxury theme: " + rows.length + " categories ban gayin.", "ok");     return { created: rows.length, skipped: false };   } catch (e) {     showToast("Luxury categories seed fail: " + (e && e.message ? e.message : e), "err");     return { created: 0, error: e };   } } /* ================= V5 Phase 5: Meta tab (Pixel + CAPI + custom code) =================
    Token kabhi settings.data mein nahi jata — sirf store_meta_secrets (Part B).
    fillMeta: token field hamesha khali rehta hai; placeholder mein •••• + last4 dikhta hai. */
+/* [WEB-TOOLS] (2026-12-12): GA4 / TikTok / GTM / Clarity / Search Console ke ID.
+   Sirf ID save hota hai, code storefront khud lagata hai. Khaali ID = tool band.
+   Format ghalat ho to save ruk jata hai — ghalat ID kabhi save nahi hoti. */
+const WT_FIELDS = [
+  ["wtGa4Id", "ga4Id", /^G-[A-Z0-9]{4,20}/, "GA4 Measurement ID ghalat lag raha hai — woh G- se shuru hota hai (jaise G-ABC123XYZ9). Theek karke dobara Save karein."],
+  ["wtTiktokId", "tiktokPixelId", /^[A-Za-z0-9]{10,30}/, "TikTok Pixel ID ghalat lag raha hai — sirf haroof aur number hon, darmiyan mein space na ho. Theek karke dobara Save karein."],
+  ["wtGtmId", "gtmId", /^GTM-[A-Z0-9]{4,12}/, "GTM Container ID ghalat lag raha hai — woh GTM- se shuru hota hai (jaise GTM-ABC1234). Theek karke dobara Save karein."],
+  ["wtClarityId", "clarityId", /^[a-z0-9]{6,20}/, "Clarity Project ID ghalat lag raha hai — chhote haroof aur number hon. Theek karke dobara Save karein."],
+  ["wtGscCode", "gscVerification", /^[A-Za-z0-9_-]{10,100}/, "Search Console verification code ghalat lag raha hai. Theek karke dobara Save karein."]
+];
+function wtFull(re, v){ const m = String(v).match(re); return !!m && m[0] === v; }
+function wtCleanValue(key, v){
+  let s = String(v || "").trim();
+  if (key === "gscVerification" && s.indexOf("content=") !== -1){
+    const m = s.match(/content=["']([^"']+)["']/);
+    if (m) s = m[1].trim();
+  }
+  if (key === "ga4Id" || key === "gtmId") s = s.toUpperCase();
+  if (key === "clarityId") s = s.toLowerCase();
+  return s;
+}
+/* [WA-MESSAGE] (2026-12-12): WhatsApp templates — sirf strings, 500 haroof tak. */
+function waMsgSanitize(raw){
+  var o = { orderConfirm: "", greeting: "", confirmEnabled: true };
+  if (raw && typeof raw === "object"){
+    if (typeof raw.orderConfirm === "string") o.orderConfirm = raw.orderConfirm.slice(0, 500);
+    if (typeof raw.greeting === "string") o.greeting = raw.greeting.slice(0, 500);
+    if (raw.confirmEnabled === false) o.confirmEnabled = false; /* [WA-TOGGLE] sirf asal false band karega, missing/ghalat = on */
+  }
+  return o;
+}
+function wtSanitize(raw){
+  const out = { ga4Id: "", tiktokPixelId: "", gtmId: "", clarityId: "", gscVerification: "" };
+  if (!raw || typeof raw !== "object") return out;
+  WT_FIELDS.forEach(function(f){
+    const v = wtCleanValue(f[1], raw[f[1]]);
+    out[f[1]] = wtFull(f[2], v) ? v : "";
+  });
+  return out;
+}
+function fillWebTools(s){
+  const w = (s && s.webtools) || {};
+  WT_FIELDS.forEach(function(f){
+    const el = document.getElementById(f[0]);
+    if (el) el.value = String(w[f[1]] || "");
+  });
+}
+function readWebTools(){
+  if (!document.getElementById("wtGa4Id")) return null;
+  const out = {};
+  for (const f of WT_FIELDS){
+    const el = document.getElementById(f[0]);
+    const v = wtCleanValue(f[1], el ? el.value : "");
+    if (v && !wtFull(f[2], v)) throw new Error(f[3]);
+    out[f[1]] = v;
+  }
+  return out;
+}
+function bindWebToolsTabs(){
+  const bar = document.getElementById("wtSubBar");
+  if (!bar) return;
+  bar.querySelectorAll("[data-wt-btn]").forEach(function(btn){
+    btn.onclick = function(){
+      const key = btn.getAttribute("data-wt-btn");
+      bar.querySelectorAll("[data-wt-btn]").forEach(function(b){
+        b.classList.toggle("ghost", b !== btn);
+      });
+      document.querySelectorAll(".wt-sub").forEach(function(p){
+        p.classList.toggle("hidden", p.getAttribute("data-wt") !== key);
+      });
+    };
+  });
+  WT_FIELDS.forEach(function(f){
+    const el = document.getElementById(f[0]);
+    if (!el) return;
+    el.addEventListener("input", function(){ webtoolsDirty = true; });
+    el.addEventListener("change", function(){ webtoolsDirty = true; });
+  });
+}
 function fillMeta(s){
   const pid = $("#metaPixelId"); if (!pid) return; /* Panel abhi DOM mein nahi. */
   const m = (s && s.meta) || {};
@@ -3501,6 +3780,8 @@ async function persistAllSettings(){
     data.about_heading = ((contentFilled && $("#cntAboutHeading")) ? $("#cntAboutHeading").value.trim() : $("#setAboutHeading").value.trim()) || ADMIN_DEFAULT_SETTINGS.about_heading;
     data.about_text = ((contentFilled && $("#cntAboutText")) ? $("#cntAboutText").value.trim() : $("#setAboutText").value.trim()) || ADMIN_DEFAULT_SETTINGS.about_text;
     data.whatsapp_number = $("#setWhatsapp").value.trim();
+    data.waMessages = waMsgSanitize({ orderConfirm: document.getElementById("setWaOrderMsg") ? document.getElementById("setWaOrderMsg").value : "", greeting: document.getElementById("setWaGreeting") ? document.getElementById("setWaGreeting").value : "", confirmEnabled: document.getElementById("setWaConfirmEnabled") ? document.getElementById("setWaConfirmEnabled").checked : true }); /* [WA-MESSAGE] [WA-TOGGLE] */
+    data.reviewsEnabled = document.getElementById("rvEnabledToggle") ? document.getElementById("rvEnabledToggle").checked : data.reviewsEnabled !== false; /* [REVIEWS-TOGGLE] */
     /* [FLAT-FEE] Flat delivery fee: khaali = unset (per-product-once fallback); 0 = FREE. Invalid input => unset (safe). */
     const dffRaw = $("#setDeliveryFeeFlat") ? $("#setDeliveryFeeFlat").value.trim() : "";
     const dffNum = parseInt(dffRaw, 10);
@@ -3509,6 +3790,25 @@ async function persistAllSettings(){
     const fdmRaw = $("#setFreeDeliveryMin") ? $("#setFreeDeliveryMin").value.trim() : "";
     const fdmNum = parseInt(fdmRaw, 10);
     data.free_delivery_min = (fdmRaw === "" || !Number.isFinite(fdmNum)) ? null : Math.max(0, fdmNum);
+    /* [LIVE-COUNTER] Live counter: khaali/invalid = default value (8/45/3/25/2/5/5); checkboxes = checked state; numbers clamped. */
+    const _ln = (id, def, lo, hi) => { const el = $(id); const raw = el ? el.value.trim() : ""; const n = parseInt(raw, 10); return (raw === "" || !Number.isFinite(n)) ? def : Math.max(lo, Math.min(hi, n)); };
+    data.live_show = $("#setLiveShow") ? $("#setLiveShow").checked : true;
+    data.live_sold_min = _ln("#setLiveSoldMin", 8, 0, 10000);
+    data.live_sold_max = _ln("#setLiveSoldMax", 45, 0, 10000);
+    data.live_view_min = _ln("#setLiveViewMin", 3, 0, 1000);
+    data.live_view_max = _ln("#setLiveViewMax", 25, 0, 1000);
+    data.live_step = _ln("#setLiveStep", 2, 1, 5);
+    data.live_interval_sec = _ln("#setLiveIntervalSec", 5, 2, 60);
+    data.live_stock_show = $("#setLiveStockShow") ? $("#setLiveStockShow").checked : true;
+    data.live_stock_limit = _ln("#setLiveStockLimit", 5, 1, 100);
+    /* [MEGA-SALE] Sale end date: datetime-local (local time) ko ISO string mein badlein; khaali/invalid = null (rolling — har raat 23:59:59 reset). */
+    const _msRaw2 = $("#setMegaSaleEnd") ? $("#setMegaSaleEnd").value.trim() : "";
+    if (_msRaw2 === ""){
+      data.mega_sale_end = null;
+    } else {
+      const _msD2 = new Date(_msRaw2);
+      data.mega_sale_end = isFinite(_msD2.getTime()) ? _msD2.toISOString() : null;
+    }
     /* V3 Part B: SEO */
     data.seo_title = $("#setSeoTitle") ? $("#setSeoTitle").value.trim() : "";
     data.seo_description = $("#setSeoDesc") ? $("#setSeoDesc").value.trim() : "";
@@ -3528,6 +3828,17 @@ async function persistAllSettings(){
       $("#profLogoFile").value = "";
       setUploadMsg($("#profLogoMsg"), "✅ Logo upload complete.", "ok");
     }
+    /* Favicon (Settings tab) — file lagi ho to upload */
+    let profFavicon = $("#profFavicon").value.trim();
+    const profFaviconFile = $("#profFaviconFile").files[0];
+    if (profFaviconFile){
+      setUploadMsg($("#profFaviconMsg"), "Favicon upload ho raha hai…");
+      profFavicon = await uploadImage(profFaviconFile, "profile");
+      $("#profFavicon").value = profFavicon;
+      $("#profFaviconFile").value = "";
+      setUploadMsg($("#profFaviconMsg"), "✅ Favicon upload complete.", "ok");
+    }
+    data.favicon_url = profFavicon;
     data.profile = {
       logo_url: profLogo,
       email: $("#profEmail").value.trim(),
@@ -3624,6 +3935,9 @@ async function persistAllSettings(){
       const newTok = tokEl ? String(tokEl.value || "").trim() : "";
       if ((delEl && delEl.checked) || newTok) pendingToken = { newTok, del: !!(delEl && delEl.checked) };
     }
+    /* [WEB-TOOLS] naye ID parhein — format ghalat ho to readWebTools error phenkta hai aur save ruk jata hai (ghalat ID save nahi hoti). */
+    const wtRead = readWebTools();
+    if (wtRead) data.webtools = wtRead;
     /* V3.3 Content — sirf jab Content tab bhara gaya ho; warna SETTINGS_STATE
        ki values (stored ya defaults) waisi ki waisi rehti hain. */
     if (contentFilled){
@@ -3634,18 +3948,19 @@ async function persistAllSettings(){
         return { ...r, rating: Number.isFinite(v) ? Math.min(5, Math.max(1, v)) : 5 };
       });
       data.budgetTiles = readCntList("cntBudgetWrap", BUDGET_FIELDS);
-      data.trustItems = readCntList("cntTrustWrap", TRUST_FIELDS); /* V3.6: Instagram + blog (Content tab bhara ho to wahi jeet-ta hai). */ data.instaHandle = (document.getElementById("cntInstaHandle") ? document.getElementById("cntInstaHandle").value.trim() : ""); data.showReels = document.getElementById("cntShowReels") ? document.getElementById("cntShowReels").checked : true; data.showBlog = document.getElementById("cntShowBlog") ? document.getElementById("cntShowBlog").checked : true; /* V3.9: fashion toggles + section/PDP text. */ data.showSizes = document.getElementById("cntShowSizes") ? document.getElementById("cntShowSizes").checked : true; data.showColors = document.getElementById("cntShowColors") ? document.getElementById("cntShowColors").checked : true; data.showDisclaimer = document.getElementById("cntShowDisclaimer") ? document.getElementById("cntShowDisclaimer").checked : true; if (contentTextDirty){ data.sectionText = {}; SECTION_TEXT_KEYS_ADMIN.forEach(k => { const eb = document.getElementById("cntSec_" + k + "_eyebrow"); const ti = document.getElementById("cntSec_" + k + "_title"); const e = eb ? eb.value.trim() : "", t = ti ? ti.value.trim() : ""; if (e || t) data.sectionText[k] = { eyebrow: e, title: t };}); } data.pdpText = { details: document.getElementById("cntPdpDetails") ? document.getElementById("cntPdpDetails").value.trim() : "", related: document.getElementById("cntPdpRelated") ? document.getElementById("cntPdpRelated").value.trim() : "", delivery: document.getElementById("cntPdpDelivery") ? document.getElementById("cntPdpDelivery").value.trim() : "" }; /* V3.10: Luxury tiles/tabs/banner. */ data.luxuryTiles = readCntList("cntLuxTilesWrap", LUX_TILE_FIELDS); data.luxuryTabs = readCntList("cntLuxTabsWrap", LUX_TAB_FIELDS); /* V3.11: Ready To Wear tabs + Editorial slider banners. */ data.luxuryRtwTabs = readCntList("cntLuxRtwTabsWrap", LUX_TAB_FIELDS); data.luxuryBanners = readCntList("cntLuxBannersWrap", LUX_BANNER_FIELDS); data.collectionPages = readCntList("cntCollPagesWrap", COLL_PAGE_FIELDS); /* V5 Phase 4: wrap na ho to customPages bilkul nahi likhte (purani values mehfooz). */ if (document.getElementById("cntCustomPagesWrap")) data.customPages = readCustomPages(); data.instaReels = readCntList("cntReelsWrap", REEL_FIELDS); data.blogPosts = readCntList("cntBlogWrap", BLOG_FIELDS);
+      data.trustItems = readCntList("cntTrustWrap", TRUST_FIELDS); /* V3.6: Instagram + blog (Content tab bhara ho to wahi jeet-ta hai). */ data.instaHandle = (document.getElementById("cntInstaHandle") ? document.getElementById("cntInstaHandle").value.trim() : ""); data.showReels = document.getElementById("cntShowReels") ? document.getElementById("cntShowReels").checked : true; data.showBlog = document.getElementById("cntShowBlog") ? document.getElementById("cntShowBlog").checked : true; /* V3.9: fashion toggles + section/PDP text. */ data.showSizes = document.getElementById("cntShowSizes") ? document.getElementById("cntShowSizes").checked : true; data.showColors = document.getElementById("cntShowColors") ? document.getElementById("cntShowColors").checked : true; data.showDisclaimer = document.getElementById("cntShowDisclaimer") ? document.getElementById("cntShowDisclaimer").checked : true; if (contentTextDirty){ data.sectionText = {}; SECTION_TEXT_KEYS_ADMIN.forEach(k => { const eb = document.getElementById("cntSec_" + k + "_eyebrow"); const ti = document.getElementById("cntSec_" + k + "_title"); const e = eb ? eb.value.trim() : "", t = ti ? ti.value.trim() : ""; if (e || t) data.sectionText[k] = { eyebrow: e, title: t };}); } data.pdpText = { details: document.getElementById("cntPdpDetails") ? document.getElementById("cntPdpDetails").value.trim() : "", related: document.getElementById("cntPdpRelated") ? document.getElementById("cntPdpRelated").value.trim() : "", delivery: document.getElementById("cntPdpDelivery") ? document.getElementById("cntPdpDelivery").value.trim() : "" }; /* V3.10: Luxury tiles/tabs/banner. */ data.luxuryTiles = readCntList("cntLuxTilesWrap", LUX_TILE_FIELDS); data.luxuryTabs = readCntList("cntLuxTabsWrap", LUX_TAB_FIELDS); /* V3.11: Ready To Wear tabs + Editorial slider banners. */ data.luxuryRtwTabs = readCntList("cntLuxRtwTabsWrap", LUX_TAB_FIELDS); data.luxuryBanners = readCntList("cntLuxBannersWrap", LUX_BANNER_FIELDS); data.collectionPages = readCntList("cntCollPagesWrap", COLL_PAGE_FIELDS); /* V5 Phase 4: wrap na ho to customPages bilkul nahi likhte (purani values mehfooz). */ if (document.getElementById("cntCustomPagesWrap")) data.customPages = readCustomPages(); data.instaReels = readCntList("cntReelsWrap", REEL_FIELDS); data.blogPosts = blogAdminCollect();
     }
     if (sectionsTextDirty){ data.sectionText = readSectionsText();}
  /* Module 3b: settings save update_store_settings RPC se hoti hai (staff ke
        meta/customCode server par strip hote hain; direct upsert ab
        Owner/Admin-only policy par band hai). */
     const savePayload = JSON.parse(JSON.stringify(data));
-    if (effRole() === "staff"){ delete savePayload.meta; delete savePayload.customCode; }
+    if (effRole() === "staff"){ delete savePayload.meta; delete savePayload.customCode; delete savePayload.webtools; delete savePayload.waMessages; delete savePayload.reviewsEnabled; } /* [WA-MESSAGE] [REVIEWS-TOGGLE] staff strip */
     /* Stale-save guard: Meta tab is session mein chhooa hi nahi gaya to meta/customCode
        payload se hata dein — RPC ka top-level merge (v_stored || v_in) phir stored meta
        ko bilkul waisa ka waisa rakhta hai, chahe page kitna bhi purana ho. */
     if (!metaDirty){ delete savePayload.meta; delete savePayload.customCode; }
+    if (!webtoolsDirty){ delete savePayload.webtools; } /* [WEB-TOOLS] stale-save guard */
     const { data: saved, error } = await sb.rpc("update_store_settings", { p_store_id: STORE_ID, p_data: savePayload });
     if (error) throw error;
     /* HQ-A-09: settings save ho gayin — AB token save karein, apni try/catch
@@ -3666,7 +3981,7 @@ async function persistAllSettings(){
         tokenSaveError = tokErr;
       }
     }
-    SETTINGS_STATE = saved || data; metaDirty = false; /* save ke baad snapshot fresh hai — agla save dobara sirf chhooe gaye Meta par likhega. */ /* (A) Luxury auto-seed — theme save ho gaya, ab categories (agar khaali hon). Seed apni ghalti khud pakarta hai (toast) — save is se fail nahi hota. */ await seedLuxuryCategories(data);
+    SETTINGS_STATE = saved || data; metaDirty = false; webtoolsDirty = false; if (window.__indexNowPending){ var _inp = window.__indexNowPending; window.__indexNowPending = null; pingIndexNow(_inp); } /* save ke baad snapshot fresh hai — agla save dobara sirf chhooe gaye Meta par likhega. */ /* (A) Luxury auto-seed — theme save ho gaya, ab categories (agar khaali hon). Seed apni ghalti khud pakarta hai (toast) — save is se fail nahi hota. */ await seedLuxuryCategories(data);
     renderHeroEditor();
 /* V4 Phase 2: theme badla ho to Content/builder/Style dobara dikhayein. */
 applyThemeVisibility();
@@ -3714,6 +4029,7 @@ if (_expO) _expO.onclick = () => {
   downloadCSV(`orders-${STORE_SLUG || "store"}-${csvDate()}.csv`, rows);
 };
 const _expP = $("#exportProductsBtn");
+  const _lb = $("#lightenImagesBtn"); if (_lb) _lb.onclick = lightenAllImages;
 if (_expP) _expP.onclick = () => {
   const rows = [["ID", "Name", "Category", "Price", "Old Price", "Stock", "Live", "Featured"]];
   PRODUCTS_CACHE.forEach(pr => {
@@ -3822,18 +4138,22 @@ if (_impP) _impP.addEventListener("change", async () => {
 /* Low-stock: stock === 'out' wali products ki list — Products tab banner + Dashboard card. */
 function renderLowStock(){
   const out = (PRODUCTS_CACHE || []).filter(pr => pr.stock === "out");
+  /* [LOW-STOCK-QTY] quantity likhi ho aur 5 ya kam ho to bhi alert.
+     Quantity khaali walay products par kabhi alert nahi. */
+  const low = (PRODUCTS_CACHE || []).filter(pr => { const q = stockQty(pr); return q !== null && q <= 5 && pr.stock !== "out"; });
+  const lowHtml = low.length ? `<p class="msg err" style="margin:6px 0 0">⚠️ <strong>Low stock:</strong> ${low.map(pr => escapeHtml(pr.name || ("#" + pr.id)) + " (" + stockQty(pr) + " reh gaye)").join(", ")}</p>` : "";
   const banner = $("#lowStockBanner");
   if (banner){
-    if (out.length){
+    if (out.length || low.length){
       banner.hidden = false;
-      banner.innerHTML = `<p class="msg err" style="margin:0">⚠️ <strong>${out.length} product(s) out of stock</strong> — ${out.map(pr => escapeHtml(pr.name || ("#" + pr.id))).join(", ")}</p>`;
+      banner.innerHTML = (out.length ? `<p class="msg err" style="margin:0">⚠️ <strong>${out.length} product(s) out of stock</strong> — ${out.map(pr => escapeHtml(pr.name || ("#" + pr.id))).join(", ")}</p>` : "") + lowHtml;
     } else { banner.hidden = true; banner.innerHTML = ""; }
   }
   const dash = $("#dashLowStock");
   if (dash){
-    if (out.length){
+    if (out.length || low.length){
       dash.hidden = false;
-      dash.innerHTML = `<h3 style="margin-bottom:6px">⚠️ Low Stock Alert</h3><p class="msg err" style="margin:0"><strong>${out.length} product(s) out of stock:</strong> ${out.map(pr => escapeHtml(pr.name || ("#" + pr.id))).join(", ")}</p>`;
+      dash.innerHTML = `<h3 style="margin-bottom:6px">⚠️ Low Stock Alert</h3>` + (out.length ? `<p class="msg err" style="margin:0"><strong>${out.length} product(s) out of stock:</strong> ${out.map(pr => escapeHtml(pr.name || ("#" + pr.id))).join(", ")}</p>` : "") + lowHtml;
     } else { dash.hidden = true; dash.innerHTML = ""; }
   }
 }
@@ -3900,11 +4220,213 @@ $("#saveSectionsBtn").onclick = persistAllSettings;
 $("#saveMetaBtn").onclick = persistAllSettings; /* V5 Phase 5. */
 $("#globalSaveBtn").onclick = persistAllSettings;
 bindMetaTab(); /* V5 Phase 5: Meta tab buttons (null-guarded — panel na ho to bhi safe). */
+bindWebToolsTabs(); /* [WEB-TOOLS] sub-tab switching + dirty guard. */
 
+/* [ABANDONED-CART] (2026-12-12): adhoore cart ki list — checkout par number
+   likh kar rukne wale customers. 💬 se tayyar message WhatsApp par. */
+let ABANDONED_CACHE = [];
+function acTimeAgo(iso){
+  var then = new Date(iso).getTime();
+  if (!then) return "";
+  var mins = Math.max(1, Math.round((Date.now() - then) / 60000));
+  if (mins < 60) return mins + " minute pehle";
+  var hours = Math.round(mins / 60);
+  if (hours < 24) return hours + " ghante pehle";
+  return Math.round(hours / 24) + " din pehle";
+}
+function acItemsText(items){
+  if (!Array.isArray(items)) return "";
+  return items.map(function(l){
+    var variant = [l.size, l.color].filter(Boolean).join(" / ");
+    return (l.name || "Item") + (variant ? " (" + variant + ")" : "") + " x" + (l.qty || 1);
+  }).join(", ");
+}
+async function acUpdateBadge(){
+  try {
+    if (!STORE_ID) return;
+    var res = await sb.from("abandoned_carts").select("id", { count: "exact", head: true })
+      .eq("store_id", STORE_ID).eq("status", "open");
+    var badge = document.getElementById("abandonedBadge");
+    if (!badge) return;
+    var n = res.count || 0;
+    badge.textContent = n;
+    badge.hidden = n < 1;
+  } catch (e) {}
+}
+async function loadAbandonedCarts(){
+  var wrap = document.getElementById("abandonedWrap");
+  if (!wrap || !STORE_ID) return;
+  var showAll = document.getElementById("showRecoveredCarts");
+  var query = sb.from("abandoned_carts").select("*").eq("store_id", STORE_ID)
+    .gte("updated_at", new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString())
+    .order("updated_at", { ascending: false }).limit(200);
+  if (!showAll || !showAll.checked) query = query.eq("status", "open");
+  var res = await query;
+  if (res.error){
+    wrap.innerHTML = '<p class="empty-note">Adhoore cart load nahi ho sakay: ' + esc(res.error.message) + "</p>";
+    ABANDONED_CACHE = [];
+    return;
+  }
+  ABANDONED_CACHE = res.data || [];
+  acUpdateBadge();
+  if (!ABANDONED_CACHE.length){
+    wrap.innerHTML = '<p class="empty-note">Abhi koi adhoora cart nahi hai. 🎉</p>';
+    return;
+  }
+  wrap.innerHTML = ABANDONED_CACHE.map(function(c){
+    var statusNote = c.status === "recovered" ? ' <span class="pill green">Order ho gaya</span>'
+      : c.status === "dismissed" ? ' <span class="pill">Band ki hui</span>' : "";
+    return '<div style="border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:12px;margin-bottom:10px">'
+      + "<strong>" + esc(c.name || "Naam nahi likha") + "</strong>" + statusNote
+      + ' <small style="color:var(--muted)">' + esc(acTimeAgo(c.updated_at)) + (c.city ? " • " + esc(c.city) : "") + "</small><br>"
+      + '<span style="font-size:14px">' + esc(acItemsText(c.items)) + "</span><br>"
+      + "<strong>" + esc(fmt(c.total)) + '</strong> <span style="color:var(--muted);font-size:13px">(delivery alag)</span> '
+      + '<span style="font-size:14px">' + esc(c.phone) + "</span><br>"
+      + '<button class="btn small" data-ac-wa="' + c.id + '" type="button">💬 WhatsApp karein</button> '
+      + (c.status === "open" ? '<button class="btn small ghost" data-ac-dismiss="' + c.id + '" type="button">Band karein</button> ' : "")
+      + '<button class="btn small danger" data-ac-delete="' + c.id + '" type="button">Delete</button>'
+      + "</div>";
+  }).join("");
+  wrap.querySelectorAll("[data-ac-wa]").forEach(function(b){
+    b.onclick = function(){
+      var c = ABANDONED_CACHE.find(function(x){ return x.id === +b.dataset.acWa; });
+      if (!c) return;
+      var nl = String.fromCharCode(10);
+      var msg = ["Assalam o Alaikum " + (c.name || "") + "!",
+        "Aap ka order adhoora reh gaya tha: " + acItemsText(c.items) + ".",
+        "Total (COD): " + fmt(c.total) + " (delivery alag).",
+        "Kya aap order confirm karna chahenge? Hum Cash on Delivery par bhej dein ge. Shukriya!"].join(nl);
+      window.open("https://wa.me/" + c.phone + "?text=" + encodeURIComponent(msg), "_blank");
+    };
+  });
+  wrap.querySelectorAll("[data-ac-dismiss]").forEach(function(b){
+    b.onclick = async function(){
+      var res2 = await sb.from("abandoned_carts").update({ status: "dismissed" })
+        .eq("id", +b.dataset.acDismiss).eq("store_id", STORE_ID);
+      if (res2.error) showToast("Band nahi ho saka: " + res2.error.message, "err");
+      else { showToast("✅ Entry band kar di.", "ok"); loadAbandonedCarts(); }
+    };
+  });
+  wrap.querySelectorAll("[data-ac-delete]").forEach(function(b){
+    b.onclick = async function(){
+      var res3 = await sb.from("abandoned_carts").delete()
+        .eq("id", +b.dataset.acDelete).eq("store_id", STORE_ID);
+      if (res3.error) showToast("Delete nahi ho saka (sirf owner/admin delete kar sakta hai): " + res3.error.message, "err");
+      else { showToast("✅ Entry delete ho gayi.", "ok"); loadAbandonedCarts(); }
+    };
+  });
+}
+document.addEventListener("change", function(e){
+  if (e.target && e.target.id === "showRecoveredCarts") loadAbandonedCarts();
+});
+/* [REVIEWS] (2026-12-12): customer reviews moderation. Pending approve ho
+   to product page par live + stars asal hisaab se. Staff approve/reject kar
+   sakta hai (orders pattern), delete sirf owner/admin (RLS bhi wahi). */
+let REVIEWS_CACHE = [];
+async function rvUpdateBadge(){
+  try {
+    if (!STORE_ID) return;
+    var res = await sb.from("reviews").select("id", { count: "exact", head: true })
+      .eq("store_id", STORE_ID).eq("status", "pending");
+    var badge = document.getElementById("reviewsBadge");
+    if (!badge) return;
+    var n = res.count || 0;
+    badge.textContent = n;
+    badge.hidden = n < 1;
+  } catch (e) {}
+}
+function rvStarsText(r){
+  var f = Math.max(0, Math.min(5, Math.round(Number(r) || 0)));
+  var s = "";
+  for (var i = 0; i < 5; i++) s += i < f ? "★" : "☆";
+  return s;
+}
+async function loadReviews(){
+  var wrap = document.getElementById("reviewsWrap");
+  if (!wrap || !STORE_ID) return;
+  var filter = document.getElementById("reviewStatusFilter");
+  var query = sb.from("reviews").select("*,products(name)").eq("store_id", STORE_ID)
+    .order("created_at", { ascending: false }).limit(200);
+  if (filter && filter.value) query = query.eq("status", filter.value);
+  var res = await query;
+  if (res.error){
+    wrap.innerHTML = '<p class="empty-note">Reviews load nahi ho sakay: ' + esc(res.error.message) + "</p>";
+    REVIEWS_CACHE = [];
+    return;
+  }
+  REVIEWS_CACHE = res.data || [];
+  rvUpdateBadge();
+  if (!REVIEWS_CACHE.length){
+    wrap.innerHTML = '<p class="empty-note">Is filter mein koi review nahi hai.</p>';
+    return;
+  }
+  wrap.innerHTML = REVIEWS_CACHE.map(function(r){
+    var prodName = (r.products && r.products.name) || ("Product #" + r.product_id);
+    var statusNote = r.status === "pending" ? ' <span class="pill">Pending</span>'
+      : r.status === "approved" ? ' <span class="pill green">Approved</span>'
+      : ' <span class="pill">Rejected</span>';
+    var when = "";
+    try { when = new Date(r.created_at).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" }); } catch (e) {}
+    return '<div style="border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:12px;margin-bottom:10px">'
+      + "<strong>" + esc(r.customer_name || "Customer") + "</strong>" + statusNote
+      + (r.verified_buyer ? ' <span class="pill green">✓ Verified Buyer</span>' : "")
+      + ' <small style="color:var(--muted)">' + esc(when) + "</small><br>"
+      + '<span style="color:#B45309;font-size:16px">' + rvStarsText(r.rating) + "</span> "
+      + "<strong>" + esc(prodName) + "</strong><br>"
+      + '<span style="font-size:14px">' + esc(r.review_text || "") + "</span><br>"
+      + (r.phone ? '<span style="font-size:13px;color:var(--muted)">Phone: ' + esc(r.phone) + "</span><br>" : "")
+      + (r.status !== "approved" ? '<button class="btn small" data-rv-approve="' + r.id + '" type="button">✅ Approve</button> ' : "")
+      + (r.status !== "rejected" ? '<button class="btn small ghost" data-rv-reject="' + r.id + '" type="button">Reject</button> ' : "")
+      + '<button class="btn small danger" data-rv-delete="' + r.id + '" type="button">Delete</button>'
+      + "</div>";
+  }).join("");
+  function rvSetStatus(id, status, okText){
+    return async function(){
+      var res2 = await sb.from("reviews").update({ status: status })
+        .eq("id", id).eq("store_id", STORE_ID);
+      if (res2.error) showToast("Status nahi badla: " + res2.error.message, "err");
+      else { showToast(okText, "ok"); loadReviews(); }
+    };
+  }
+  wrap.querySelectorAll("[data-rv-approve]").forEach(function(b){
+    b.onclick = rvSetStatus(+b.dataset.rvApprove, "approved", "✅ Review approve ho gaya, product page par live hai.");
+  });
+  wrap.querySelectorAll("[data-rv-reject]").forEach(function(b){
+    b.onclick = rvSetStatus(+b.dataset.rvReject, "rejected", "Review reject kar diya.");
+  });
+  wrap.querySelectorAll("[data-rv-delete]").forEach(function(b){
+    b.onclick = async function(){
+      var res3 = await sb.from("reviews").delete()
+        .eq("id", +b.dataset.rvDelete).eq("store_id", STORE_ID);
+      if (res3.error) showToast("Delete nahi ho saka (sirf owner/admin delete kar sakta hai): " + res3.error.message, "err");
+      else { showToast("✅ Review delete ho gaya.", "ok"); loadReviews(); }
+    };
+  });
+}
+document.addEventListener("change", function(e){
+  if (e.target && e.target.id === "reviewStatusFilter") loadReviews();
+});
+/* [REVIEWS-TOGGLE] (2026-12-12): show/hide checkbox — sirf aik key save hoti
+   hai (RPC top-level merge), baaki settings ko haath nahi lagta. Staff
+   badal nahi sakta (checkbox disabled + client/server strip). */
+document.addEventListener("change", async function(e){
+  if (!e.target || e.target.id !== "rvEnabledToggle") return;
+  var box = e.target;
+  if (effRole() === "staff" || !STORE_ID){ box.checked = !box.checked; return; }
+  var want = box.checked;
+  box.disabled = true;
+  var res = await sb.rpc("update_store_settings", { p_store_id: STORE_ID, p_data: { reviewsEnabled: want } });
+  box.disabled = false;
+  if (res.error){ box.checked = !want; showToast("Reviews setting save nahi hui: " + res.error.message, "err"); return; }
+  if (SETTINGS_STATE) SETTINGS_STATE.reviewsEnabled = want;
+  showToast(want ? "✅ Reviews product page par dikhenge." : "✅ Reviews product page se hide kar diye. Purane reviews admin mein mehfooz hain.", "ok");
+});
 /* ---------- Tabs ---------- */
 const TAB_VIEWS = {
   dashboard: ["tabDashboard", "dashboardPanel"],
   orders: ["tabOrders", "ordersPanel"],
+  abandoned: ["tabAbandoned", "abandonedPanel"], /* [ABANDONED-CART] */
+  reviews: ["tabReviews", "reviewsPanel"], /* [REVIEWS] */
   products: ["tabProducts", "productsPanel"],
   categories: ["tabCategories", "categoriesPanel"],
   coupons: ["tabCoupons", "couponsPanel"],
@@ -3915,10 +4437,10 @@ const TAB_VIEWS = {
   style: ["tabStyle", "stylePanel"],
   content: ["tabContent", "contentPanel"],
   settings: ["tabSettings", "settingsPanel"],
-  meta: ["tabMeta", "metaPanel"] /* V5 Phase 5: Meta tab (Pixel + CAPI + custom code). */
+  webtools: ["tabWebTools", "webtoolsPanel"] /* [WEB-TOOLS] (2026-12-12): Meta tab ab Web Tools main tab ke andar sub-tab hai. */
 };
 /* In tabs par topbar wala global Save button nazar aata hai. */
-const SAVEABLE_TABS = ["settings", "homepage", "appearance", "style", "content", "sections", "meta"]; /* V5 Phase 5: Meta tab bhi global Save se save hota hai. */
+const SAVEABLE_TABS = ["settings", "homepage", "appearance", "style", "content", "sections", "webtools"]; /* [WEB-TOOLS] Web Tools tab bhi global Save se save hota hai. */
 Object.entries(TAB_VIEWS).forEach(([view, [tabId]]) => {
   document.getElementById(tabId).onclick = () => switchTab(view);
 });
@@ -3933,9 +4455,11 @@ async function refreshCurrentTab(){
      save flow se NAHI (wahan message load ke BAAD set hota hai). */
   if (CURRENT_TAB === "orders" || CURRENT_TAB === "dashboard"){ const m = $("#ordersMsg"); if (m){ m.textContent = ""; m.className = "msg"; } }
   else if (CURRENT_TAB === "categories"){ const m = $("#catMsg"); if (m){ m.textContent = ""; m.className = "msg"; } }
-  if (CURRENT_TAB === "orders"){ await loadOrders(); loadDashboard(); }
+  if (CURRENT_TAB === "orders"){ await loadOrders(); loadDashboard(); acUpdateBadge(); rvUpdateBadge(); }
+  else if (CURRENT_TAB === "abandoned"){ await loadAbandonedCarts(); } /* [ABANDONED-CART] */
+  else if (CURRENT_TAB === "reviews"){ await loadReviews(); } /* [REVIEWS] */
   else if (CURRENT_TAB === "categories"){ await loadProducts(); loadCategories(); }
-  else if (CURRENT_TAB === "dashboard"){ await loadOrders(); loadDashboard(); }
+  else if (CURRENT_TAB === "dashboard"){ await loadOrders(); loadDashboard(); rvUpdateBadge(); }
 }
 async function switchTab(view){
   CURRENT_TAB = view;

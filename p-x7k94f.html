@@ -8,10 +8,11 @@
      directives + zaroori additions: connect-src (Supabase API warna block),
      style-src 'unsafe-inline' + Google Fonts (page mein 132 inline styles hain),
      font-src (Google Fonts). Verbatim directives ye teeno ke baghair page torti. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://connect.facebook.net 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src https: data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://connect.facebook.net https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://connect.facebook.net 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src https: data:; connect-src 'self' https://api.indexnow.org https://*.supabase.co wss://*.supabase.co https://connect.facebook.net https://*.facebook.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; upgrade-insecure-requests">
 <!-- DEC-19: frame-buster (admin/HQ only) — CSP meta mein frame-ancestors ignore hota hai. -->
 <script>if(window.top!==window.self){window.top.location=window.location;}</script>
 <title>ShopNest Admin — Dashboard</title>
+<link rel="icon" type="image/png" href="admin-favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -341,6 +342,8 @@
   <div class="tabs">
     <button id="tabDashboard" class="active"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V12"/><path d="M10 20V4"/><path d="M16 20v-6"/><path d="M2 20h20"/></svg>Dashboard</button>
     <button id="tabOrders"><svg class="ic" viewBox="0 0 24 24"><path d="M6 2h12v20l-2-1.4L14 22l-2-1.4L10 22l-2-1.4L6 22z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg>Orders</button>
+    <button id="tabAbandoned">🛒 Adhoore Cart <span id="abandonedBadge" class="pill" hidden>0</span></button>
+    <button id="tabReviews">⭐ Reviews <span id="reviewsBadge" class="pill" hidden>0</span></button>
     <button id="tabProducts"><svg class="ic" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>Products</button>
     <button id="tabCategories"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Categories</button>
     <button id="tabCoupons"><svg class="ic" viewBox="0 0 24 24"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6z"/><path d="M13 5v2M13 11v2M13 17v2"/></svg>Coupons</button>
@@ -351,7 +354,7 @@
     <button id="tabStyle"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="#fff"/><circle cx="15" cy="12" r="2.2" fill="#fff"/><circle cx="7" cy="17" r="2.2" fill="#fff"/></svg>Style</button>
     <button id="tabContent"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="9" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="8" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>Content</button>
     <button id="tabSettings"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.23.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
-    <button id="tabMeta"><svg class="ic" viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>Meta</button>
+    <button id="tabWebTools"><svg class="ic" viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>Web Tools</button>
     <button class="btn small ghost" id="refreshBtn" style="margin-left:auto">↻ Refresh</button>
   </div>
 
@@ -413,7 +416,7 @@
       <input type="search" id="orderSearch" placeholder="Naam ya phone number se search karein…">
       <select id="orderStatusFilter">
         <option value="">Saare status</option>
-        <option>Pending</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option>
+        <option>Pending</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Returned</option><option>Cancelled</option>
       </select>
       <!-- D-1: deleted orders ka alag view (restore ke saath). -->
       <label style="display:flex;gap:6px;align-items:center;cursor:pointer;font-weight:600;font-size:14px"><input type="checkbox" id="showDeletedOrders"> Deleted orders dikhayein</label>
@@ -424,6 +427,33 @@
     <div id="ordersPager"></div>
   </div>
 
+  <!-- ADHOORE CART -->
+  <div class="card hidden" id="abandonedPanel">
+    <h3 style="margin-bottom:6px">🛒 Adhoore Cart</h3>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Jo customer checkout par mobile number likh kar order place kiye baghair chhor gaya, woh yahan aata hai. 💬 dabayein to tayyar message ke saath WhatsApp khulega. Order ho jaye to entry khud hat jati hai. 30 din purani entries khud delete ho jati hain.</p>
+    <label style="display:flex;gap:6px;align-items:center;cursor:pointer;font-weight:600;font-size:14px;margin-bottom:10px"><input type="checkbox" id="showRecoveredCarts"> Recovered / band ki hui bhi dikhayein</label>
+    <p class="msg" id="abandonedMsg"></p>
+    <div id="abandonedWrap"><p class="empty-note">Loading…</p></div>
+  </div>
+
+  <!-- REVIEWS -->
+  <div class="card hidden" id="reviewsPanel">
+    <h3 style="margin-bottom:6px">⭐ Customer Reviews</h3>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Customer product page se review bheje to pehle yahan <strong>Pending</strong> mein aata hai. Approve karein to product page par dikhega aur stars ka hisaab asal reviews se hoga. Spam ya ghalat review Reject/Delete kar dein. Phone number sirf yahan admin mein dikhta hai, public kabhi nahi.</p>
+    <label class="checkline"><input type="checkbox" id="rvEnabledToggle" checked> Product page par reviews dikhayein</label>
+    <p class="hint">Band kar dein to product page par reviews section aur "Review likhein" form nahi aayega, aur stars admin ke likhe rating se aayenge. Purane reviews yahan admin mein mehfooz rahenge, dobara on karne par wapas dikhenge.</p>
+    <div class="searchrow">
+      <select id="reviewStatusFilter">
+        <option value="pending">Pending (approval baaki)</option>
+        <option value="approved">Approved (live)</option>
+        <option value="rejected">Rejected</option>
+        <option value="">Saare</option>
+      </select>
+    </div>
+    <p class="msg" id="reviewsMsg"></p>
+    <div id="reviewsWrap"><p class="empty-note">Loading…</p></div>
+  </div>
+
   <!-- PRODUCTS -->
   <div class="card hidden" id="productsPanel">
     <h3 style="margin-bottom:6px">Products</h3>
@@ -432,7 +462,7 @@
     <datalist id="catList"></datalist>
     <div id="productFormWrap" class="hidden" style="margin-bottom:18px"></div>
     <div id="lowStockBanner" hidden></div>
-    <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small ghost" id="exportProductsBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>  Products CSV Export karein</button><label class="btn small ghost" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>  CSV Import karein<input type="file" id="importProductsFile" accept=".csv,text/csv" hidden></label><span id="importMsg" style="color:var(--muted);font-size:13px"></span></div>
+    <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn small ghost" id="exportProductsBtn" type="button"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>  Products CSV Export karein</button><label class="btn small ghost" style="cursor:pointer"><svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>  CSV Import karein<input type="file" id="importProductsFile" accept=".csv,text/csv" hidden></label><span id="importMsg" style="color:var(--muted);font-size:13px"></span><button class="btn small ghost" id="lightenImagesBtn" type="button">Purani Images Halki Karein</button><span id="lightenMsg" style="color:var(--muted);font-size:13px"></span></div>
     <div class="searchrow">
       <input type="search" id="prodSearch" placeholder="Product naam ya category se search karein…">
       <span id="prodCount" style="align-self:center;color:var(--muted);font-size:13.5px;font-weight:600"></span>
@@ -444,7 +474,7 @@
   <!-- CATEGORIES -->
   <div class="card hidden" id="categoriesPanel">
     <h3 style="margin-bottom:6px">Categories</h3>
-    <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Categories store ke nav, tiles aur footer mein nazar aati hain. <strong>Visible off</strong> karne se category wahan se gayab ho jati hai, lekin us ke products All Products mein rehte hain. Category delete karne se <strong>products delete NAHI hote</strong> — un ki category "General" ho jati hai. Category rename karne se us ke saare products ki category bhi badal jati hai.</p>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:14px">Categories store ke nav, tiles aur footer mein nazar aati hain. <strong>Visible off</strong> karne se category wahan se gayab ho jati hai, lekin us ke products All Products mein rehte hain. Category delete karne se <strong>products delete NAHI hote</strong> — un ki category "General" ho jati hai. Category rename karne se us ke saare products ki category bhi badal jati hai, lekin <strong>category ka link bhi badal jayega</strong> (masalan /category/purana-naam ki jagah /category/naya-naam) — purana link kahin share kiya ho to woh kaam nahi karega.</p>
     <div class="addform">
       <div><label>Nayi category ka naam</label><input id="catNewName" placeholder="e.g. Kitchen"></div>
       <div><label>Image URL (optional)</label><input id="catNewImage" placeholder="https://…"></div>
@@ -493,11 +523,39 @@
     <div class="settings-full" style="margin-top:0">
       <label>Store name</label><input id="setStoreName" placeholder="ShopNest">
       <label>WhatsApp number (optional — khaali ho to floating WhatsApp button hide rahega; country code ke saath, e.g. 923001234567)</label><input id="setWhatsapp" placeholder="923XXXXXXXXX">
+      <label class="checkline"><input type="checkbox" id="setWaConfirmEnabled" checked> Order ke baad WhatsApp confirm button dikhayein</label>
+      <p class="hint">Band kar dein to order ke baad wala green WhatsApp button nahi aayega. Order phir bhi admin panel mein save hoga, aur floating WhatsApp button chalta rahega.</p>
+      <label>💬 WhatsApp order-confirmation message (order ke baad customer ye message bhejega — khaali = default message)</label><textarea id="setWaOrderMsg" rows="4" maxlength="500" placeholder="Khaali chor dein to default message jayega"></textarea>
+      <p class="hint">Ye alfaaz khud badal jayenge: {store} = dukaan ka naam, {order_id} = order number, {name} = customer ka naam, {items} = products, {total} = kul raqam. Zyada se zyada 500 haroof.</p>
+      <label>💬 WhatsApp greeting message (floating button dabane par pehle se likha message — khaali = koi message nahi)</label><textarea id="setWaGreeting" rows="2" maxlength="500" placeholder="e.g. Assalam o Alaikum {store}! Mujhe product ki maloomat chahiye."></textarea>
+      <p class="hint">Is mein {store} = dukaan ka naam khud lag jayega.</p>
       <label>Flat delivery fee (Rs) — khaali ho to har product ki fee aik dafa; 0 = FREE delivery</label><input id="setDeliveryFeeFlat" type="number" min="0" step="1" placeholder="e.g. 200">
       <label>Free delivery above (Rs) — khaali ho to band; order is raqam ya zyada ho to delivery FREE</label><input id="setFreeDeliveryMin" type="number" min="0" step="1" placeholder="e.g. 2000">
     </div>
 
     <div class="settings-box" style="margin-top:14px">
+      <h4>Live Counter — Sold / Viewing / Stock (product page)</h4>
+      <label class="checkline"><input type="checkbox" id="setLiveShow" checked> Sold / viewing counter dikhaye?</label>
+      <label>Sold — kam se kam (Min)</label><input id="setLiveSoldMin" type="number" min="0" step="1" placeholder="e.g. 8">
+      <label>Sold — zyada se zyada (Max)</label><input id="setLiveSoldMax" type="number" min="0" step="1" placeholder="e.g. 45">
+      <label>Viewing — kam se kam (Min)</label><input id="setLiveViewMin" type="number" min="0" step="1" placeholder="e.g. 3">
+      <label>Viewing — zyada se zyada (Max)</label><input id="setLiveViewMax" type="number" min="0" step="1" placeholder="e.g. 25">
+      <label>Aik dafa kitne add hon (1–3)</label><input id="setLiveStep" type="number" min="1" max="5" step="1" placeholder="e.g. 2">
+      <label>Kitne second baad update ho</label><input id="setLiveIntervalSec" type="number" min="2" max="60" step="1" placeholder="e.g. 5">
+      <label class="checkline"><input type="checkbox" id="setLiveStockShow" checked> Items-left line dikhaye? (stock kam ho to)</label>
+      <label>Kam stock ki limit (itne ya kam par dikhaye)</label><input id="setLiveStockLimit" type="number" min="1" step="1" placeholder="e.g. 5">
+      <p style="color:var(--muted);font-size:13px;margin-top:10px">Sold number sirf upar jata hai, viewing upar-neeche hota hai. Items-left line display number dikhati hai (sold/viewing jaisi) — product mein asli stock quantity nahi hai.</p>
+               <p style="color:var(--muted);font-size:13px;margin-top:6px">Har product ka apna number Product form mein 'Kitne reh gaye?' se set hota hai — wo likha ho to wahi dikhega, warna auto number aayega.</p>
+    </div>
+
+           <div class="settings-box" style="margin-top:14px">
+                <h4>Mega Sale — End Date (product page)</h4>
+                <label>Sale kab khatam ho? (date + time)</label><input id="setMegaSaleEnd" type="datetime-local">
+                <button class="btn ghost" id="clearMegaSaleEndBtn" type="button" style="margin-top:8px">Rolling par wapas (end date clear karein)</button>
+                <p style="color:var(--muted);font-size:13px;margin-top:10px">Khaali chhor dein to sale har raat 23:59:59 par reset hoti rahegi (rolling). Date set kar dein to countdown usi date par khatam hoga aur bar chhup jayega.</p>
+           </div>
+
+       <div class="settings-box" style="margin-top:14px">
       <h4><svg class="ic" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>  Store Profile</h4>
       <div class="settings-grid">
         <div>
@@ -505,6 +563,12 @@
           <label>Ya logo upload karein</label>
           <div class="upload-row"><input type="file" id="profLogoFile" accept="image/*"></div>
           <p class="upload-msg" id="profLogoMsg"></p>
+             <p class="hint">Behtareen size: 360 × 120 px (chaura logo, 3:1 ratio), PNG, transparent background. Header mein logo 40px height par dikhega.</p>
+          <label>Favicon image URL (browser tab mein chhota icon)</label><input id="profFavicon" placeholder="https://…">
+          <label>Ya favicon upload karein</label>
+          <div class="upload-row"><input type="file" id="profFaviconFile" accept="image/*"></div>
+          <p class="upload-msg" id="profFaviconMsg"></p>
+          <p class="hint">Behtareen size: 512 × 512 px, PNG, square. Browser tab mein chhota icon dikhega.</p>
         </div>
         <div>
           <label>Contact email (footer)</label><input id="profEmail" placeholder="hello@store.com">
@@ -532,7 +596,7 @@
 
     <div class="settings-box" style="margin-top:14px">
       <div class="hero-head"><h4><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>  Hero Slides <small style="color:var(--muted);font-weight:400">(1–4 slides; jo slide "Show" off hai woh store par nahi aayegi)</small></h4><button class="btn small" id="addSlideBtn" type="button">＋ Slide add karein</button></div>
-      <div id="heroSlidesWrap"></div>
+      <p style="margin:0 0 12px;font-size:13px;opacity:.75">Full banner: leave Pill, Title, Subtitle and Button empty — only the image will show at 1920×640 aspect, with no background color. Add any text to use the overlay hero instead. Uploads are compressed to WebP.</p><div id="heroSlidesWrap"></div>
     </div>
 
     <div class="settings-box" style="margin-top:14px">
@@ -608,9 +672,23 @@
         <p class="msg" id="settingsMsg"></p>
   </div>
 
-  <!-- META (V5 Phase 5: Pixel + Conversions API + custom code) -->
-  <div class="card hidden" id="metaPanel">
-    <h3 style="margin-bottom:6px"><svg class="ic" viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>  Meta — Pixel + Conversions API + Custom Code</h3>
+  <!-- WEB TOOLS (2026-12-12): aik main tab, andar sub-tabs — Meta (Pixel + CAPI),
+       GA4, TikTok, GTM, Search Console, Clarity, Custom Code. Meta/Custom Code ke
+       purane field IDs waisay hi hain, values dobara nahi dalni padti. -->
+  <div class="card hidden" id="webtoolsPanel">
+    <h3 style="margin-bottom:6px"><svg class="ic" viewBox="0 0 24 24"><path d="M23 6l-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/></svg>  Web Tools — Meta, GA4, TikTok, GTM, Search Console, Clarity, Custom Code</h3>
+    <p class="hint">Har tool ka sirf ID dalna hai — code store khud laga dega. ID khaali ho to woh tool band rehta hai. Save dabane se sab save ho jata hai.</p>
+    <div id="wtSubBar" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px">
+      <button type="button" class="btn small" data-wt-btn="meta">Meta</button>
+      <button type="button" class="btn small ghost" data-wt-btn="ga4">GA4</button>
+      <button type="button" class="btn small ghost" data-wt-btn="tiktok">TikTok</button>
+      <button type="button" class="btn small ghost" data-wt-btn="gtm">GTM</button>
+      <button type="button" class="btn small ghost" data-wt-btn="gsc">Search Console</button>
+      <button type="button" class="btn small ghost" data-wt-btn="clarity">Clarity</button>
+      <button type="button" class="btn small ghost" data-wt-btn="custom">Custom Code</button>
+    </div>
+    <div class="wt-sub" data-wt="meta">
+    <h4 style="margin:4px 0 10px">Meta — Pixel + Conversions API</h4>
     <div class="settings-box">
       <b>Pixel ID kahan se milega?</b>
       <ol style="margin:6px 0 0 18px;color:var(--muted);font-size:13px;line-height:1.7">
@@ -638,6 +716,61 @@
       <input id="metaTestEventCode" type="text" placeholder="TEST12345" autocomplete="off">
       <p class="hint">Events Manager → Test Events se code copy karein; test khatam ho to khali karke Save dabayein.</p>
     </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="ga4">
+    <h4 style="margin:4px 0 10px">Google Analytics 4 (GA4)</h4>
+    <div class="settings-box">
+      <b>Measurement ID kahan se milega?</b>
+      <ol style="margin:6px 0 0 18px;color:var(--muted);font-size:13px;line-height:1.7">
+        <li>analytics.google.com kholein → Admin → Data Streams → apni website chunein.</li>
+        <li>Measurement ID (G- se shuru hota hai, jaise G-ABC123XYZ9) copy karke neeche paste karein → Save dabayein.</li>
+      </ol>
+      <label style="margin-top:10px">GA4 Measurement ID</label>
+      <input id="wtGa4Id" type="text" placeholder="G-ABC123XYZ9" autocomplete="off">
+      <p class="hint">ID save karte hi store ke har page par GA4 chalne lagta hai — page view, product dekhna, cart, checkout aur order (purchase) khud GA4 mein jayenge. Khali chhodein to GA4 band rehta hai.</p>
+    </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="tiktok">
+    <h4 style="margin:4px 0 10px">TikTok Pixel</h4>
+    <div class="settings-box">
+      <b>Pixel ID kahan se milega?</b>
+      <ol style="margin:6px 0 0 18px;color:var(--muted);font-size:13px;line-height:1.7">
+        <li>TikTok Ads Manager → Tools → Events Manager → Web Events → apna Pixel chunein (ya naya banayein).</li>
+        <li>Pixel ID copy karke neeche paste karein → Save dabayein.</li>
+      </ol>
+      <label style="margin-top:10px">TikTok Pixel ID</label>
+      <input id="wtTiktokId" type="text" placeholder="CABC123DEF456GHI789J" autocomplete="off">
+      <p class="hint">ID save karte hi TikTok Pixel har page par chalne lagta hai — product dekhna, cart, checkout aur order khud TikTok ko jayenge. Khali chhodein to band rehta hai.</p>
+    </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="gtm">
+    <h4 style="margin:4px 0 10px">Google Tag Manager (GTM)</h4>
+    <div class="settings-box">
+      <label>GTM Container ID</label>
+      <input id="wtGtmId" type="text" placeholder="GTM-ABC1234" autocomplete="off">
+      <p class="hint">tagmanager.google.com se Container ID (GTM- se shuru) paste karein → Save dabayein. Container store ke har page par khud load ho jayega. Note: agar GA4 upar wale GA4 box se lagaya hai to GTM ke andar dobara GA4 na lagayein, warna visitor do dafa gina jayega. Khali chhodein to band rehta hai.</p>
+    </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="gsc">
+    <h4 style="margin:4px 0 10px">Google Search Console</h4>
+    <div class="settings-box">
+      <label>Verification code</label>
+      <input id="wtGscCode" type="text" placeholder="Search Console ka verification code paste karein" autocomplete="off">
+      <p class="hint">Search Console → Settings → Ownership verification → HTML tag wala tareeqa chunein. Wahan jo meta tag mile, woh poora yahan paste kar dein ya sirf content wala code — dono chalenge. Save ke baad store ke har page par verification tag lag jayega, phir Search Console mein Verify dabayein. Khali chhodein to koi tag nahi lagta.</p>
+      <p class="hint">Sitemap: <b>/sitemap.xml</b> — sitemap abhi banaya nahi gaya, woh alag step mein aayega. Jab ban jayega to yehi address Search Console mein submit hoga.</p>
+    </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="clarity">
+    <h4 style="margin:4px 0 10px">Microsoft Clarity</h4>
+    <div class="settings-box">
+      <label>Clarity Project ID</label>
+      <input id="wtClarityId" type="text" placeholder="clarity.microsoft.com se Project ID" autocomplete="off">
+      <p class="hint">clarity.microsoft.com par project banayein, Project ID copy karke yahan paste karein → Save dabayein. Clarity se pata chalta hai customer store par kahan click karta hai aur kahan rukta hai. Khali chhodein to band rehta hai.</p>
+    </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="custom">
+    <h4 style="margin:4px 0 10px">Custom Code</h4>
+    <p class="hint" style="color:#b3261e"><b>Khayal karein:</b> ye code store ke har page par waise ka waise chalega. Meta, GA4, TikTok, GTM aur Clarity ke liye upar walay ID box use karein — un ka code yahan na daalein, warna do dafa chalega. Sirf pehchana hua code (jaise chat widget) yahan daalein.</p>
     <div class="settings-box">
       <label>Custom code — &lt;head&gt; ke end mein</label>
       <textarea id="metaCodeHead" rows="5" placeholder="&lt;!-- yahan head wala code paste karein --&gt;"></textarea>
@@ -645,6 +778,8 @@
       <textarea id="metaCodeBody" rows="5" placeholder="&lt;!-- yahan body-end wala code paste karein --&gt;"></textarea>
       <p class="hint" style="color:#b3261e"><svg class="ic" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>  Ye code store ke HAR page par waise ka waise chalega — sirf pehchana hua code (jaise Google Analytics ya chat widget) paste karein. Ghalat code store ko kharab kar sakta hai. Pixel/Analytics ke liye upar wale ID fields use karein, raw code mein Pixel na daalein.</p>
     </div>
+    </div>
+    <div class="wt-sub hidden" data-wt="meta">
     <div class="settings-box">
       <button type="button" class="btn small" id="metaTestPixelBtn"><svg class="ic" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>  Pixel test karein</button>
       <button type="button" class="btn small ghost" id="metaClearLogBtn" style="margin-left:8px">Log saaf karein</button>
@@ -652,7 +787,8 @@
       <label style="margin-top:8px">Event log (is browser mein, aakhri 20 events)</label>
       <div id="metaEventLog" style="font-size:12px;color:var(--muted);max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px">Abhi koi event log nahi.</div>
     </div>
-    <button class="btn js-save" id="saveMetaBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>  Save Meta</button>
+    </div>
+    <button class="btn js-save" id="saveMetaBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>  Save Web Tools</button>
     <p class="msg" id="metaMsg"></p>
   </div>
 
@@ -718,6 +854,7 @@
         <div class="upload-row"><input type="file" id="appLogoFile" accept="image/*"></div>
         <p class="upload-msg" id="appLogoMsg"></p>
         <p class="hint">Logo set ho to store ke header mein store name ki jagah logo nazar aayega.</p>
+           <p class="hint">Behtareen size: 360 × 120 px (chaura logo, 3:1 ratio), PNG, transparent background. Header mein logo 40px height par dikhega.</p>
       </div>
     </div>
 
@@ -929,7 +1066,7 @@
       <button class="btn ghost" id="addCntTrustBtn" type="button" style="margin-top:6px">＋ Benefit add karein</button>
     </div>
 
-    <div class="settings-box" style="margin-bottom:14px"> <h4><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>  Instagram Reels — "See it in action" (Playful Pop) / "Spotted" (Luxury)</h4> <p style="color:var(--muted);font-size:13.5px;margin-bottom:10px">Video ke liye <strong>direct MP4 link</strong> dein (Instagram reel ka link poster ke tor par nahi chalega — us ke liye video file ka link chahiye). Poster = video ki thumbnail photo. <strong>Note:</strong> Instagram se khud-ba-khud reels khenchna (auto-fetch) sirf us waqt mumkin hai jab store owner apna Meta/Instagram access token connect kare — is liye yahan links add karna hi aam client ke liye doable tareeqa hai.</p> <label>Instagram handle (@ ke baghair, khaali ho to Follow button nahi dikhega)</label> <input id="cntInstaHandle" placeholder="funbug.pk"> <label class="checkline" style="margin-top:8px"><input type="checkbox" id="cntShowReels" checked> Reels section dikhayein (Playful Pop + Luxury mein)</label> <div id="cntReelsWrap" style="margin-top:10px"></div> <button class="btn ghost" id="addCntReelsBtn" type="button" style="margin-top:6px">＋ Reel add karein</button> </div> <div class="settings-box" style="margin-bottom:14px"> <h4><svg class="ic" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>  Blog &amp; Guides (sirf Playful Pop theme mein dikhta hai)</h4> <label class="checkline"><input type="checkbox" id="cntShowBlog" checked> Blog section dikhayein (Playful Pop theme mein) — uncheck = backend se disable</label> <div id="cntBlogWrap" style="margin-top:10px"></div> <button class="btn ghost" id="addCntBlogBtn" type="button" style="margin-top:6px">＋ Blog post add karein</button> </div> <button class="btn js-save" id="saveContentBtn" style="margin-top:2px"><svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>  Save Content</button>
+    <div class="settings-box" style="margin-bottom:14px"> <h4><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>  Instagram Reels — "See it in action" (Playful Pop) / "Spotted" (Luxury)</h4> <p style="color:var(--muted);font-size:13.5px;margin-bottom:10px">Video ke liye <strong>direct MP4 link</strong> dein (Instagram reel ka link poster ke tor par nahi chalega — us ke liye video file ka link chahiye). Poster = video ki thumbnail photo. <strong>Note:</strong> Instagram se khud-ba-khud reels khenchna (auto-fetch) sirf us waqt mumkin hai jab store owner apna Meta/Instagram access token connect kare — is liye yahan links add karna hi aam client ke liye doable tareeqa hai.</p> <label>Instagram handle (@ ke baghair, khaali ho to Follow button nahi dikhega)</label> <input id="cntInstaHandle" placeholder="funbug.pk"> <label class="checkline" style="margin-top:8px"><input type="checkbox" id="cntShowReels" checked> Reels section dikhayein (Playful Pop + Luxury mein)</label> <div id="cntReelsWrap" style="margin-top:10px"></div> <button class="btn ghost" id="addCntReelsBtn" type="button" style="margin-top:6px">＋ Reel add karein</button> </div> <div class="settings-box" style="margin-bottom:14px"> <h4><svg class="ic" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>  Blog &amp; Guides (har theme mein dikhta hai)</h4> <label class="checkline"><input type="checkbox" id="cntShowBlog" checked> Blog section dikhayein (har theme mein) — uncheck = backend se disable</label> <div id="cntBlogWrap" style="margin-top:10px"></div> <button class="btn ghost" id="addCntBlogBtn" type="button" style="margin-top:6px">＋ Naya article likhein</button> </div> <button class="btn js-save" id="saveContentBtn" style="margin-top:2px"><svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>  Save Content</button>
     <p class="msg" id="contentMsg"></p>
   </div>
 </div>
@@ -989,6 +1126,6 @@
 <script src="themes-v4.js"></script>
 <!-- FE-P4: CDN + local copy dono fail hon to user-visible error (p-x7k94f.js tab bhi load nahi hoga). -->
 <script>if(!window.supabase){var d=document.createElement("div");d.setAttribute("role","alert");d.style.cssText="background:#fee2e2;border:2px solid #ef4444;color:#991b1b;border-radius:10px;padding:14px;margin:16px;font-weight:700";d.textContent="Supabase library load nahi hui (CDN aur local copy dono fail) — page reload karein ya internet check karein.";document.body.appendChild(d);}</script>
-  <script src="p-x7k94f.js"></script>
+  <script src="p-x7k94f.js?v=bannerindexnow1"></script>
 </body>
 </html>
