@@ -1,0 +1,10 @@
+const base = process.env.STAGING_URL || "https://imalirazamansha.github.io/demo-store-staging/";
+let fail = 0;
+const check = (name, ok) => { console.log((ok ? "PASS" : "FAIL") + " " + name); if (!ok) fail++; };
+const page = await (await fetch(base + "?store=test-store-a")).text();
+check("store page loads with loader marker", page.includes('id="storeLoader"'));
+check("staging banner present", page.includes("STAGING"));
+const js = await (await fetch(base + "script.js")).text();
+check("staging ref present", js.includes("wpostzpztqaxgrbiwznv"));
+check("production ref absent", !js.includes("vyiwiqcbituttdjgsuwe"));
+process.exit(fail ? 1 : 0);
