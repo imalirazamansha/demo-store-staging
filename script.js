@@ -152,7 +152,12 @@ const DEFAULT_SETTINGS = {
     { q: "Agar product damaged ya wrong aa jaye to?", a: "Damaged ya wrong product ki soorat mein hum se foran rabta karein. Policy ke mutabiq easy exchange ki sahulat available hai." },
     { q: "Kya products original aur tested hain?", a: "Har product dispatch se pehle quality-check aur test kiya jata hai taa ke aapko sahi aur working product mile." }
   ],
-  reviews: [],
+  reviews: [
+    { product: "Luxury Perfume — 100ml", name: "Ahmed Raza", city: "Lahore", rating: 4.8, text: "Product bilkul tasveer jaisa mila. Quality boht achi hai aur delivery bhi time par ho gayi." },
+    { product: "Wireless Noise-Cancelling Headphones", name: "Fatima Khan", city: "Karachi", rating: 4.8, text: "Cash on Delivery ki wajah se bina tension order kiya. Packing aur product dono zabardast thay." },
+    { product: "Running Sneakers — Lightweight", name: "Usman Ali", city: "Islamabad", rating: 4.7, text: "Price ke hisaab se quality boht behtar hai. Main apni family ko bhi recommend karoon ga." },
+    { product: "Mechanical Keyboard — RGB", name: "Ayesha Noor", city: "Faisalabad", rating: 4.7, text: "Order confirm karne ke liye call aayi aur do din mein parcel mil gaya. Boht satisfied hoon." }
+  ],
   budgetTiles: [
     { label: "UNDER", amount: "Rs.1,499", note: "Choti price, smart choice", budget: "1499" },
     { label: "UNDER", amount: "Rs.1,999", note: "Roz-marra ki essentials", budget: "1999" },
@@ -171,14 +176,14 @@ const DEFAULT_SETTINGS = {
    /* [MEGA-SALE] Sale end date (2026-12-10): ISO date string ya null; null = rolling (har raat 23:59:59 reset). */
    mega_sale_end: null,
    /* [LIVE-COUNTER] Live counter panel (2026-12-08): sold/viewing/stock display controls. */
-   live_show: false,
+   live_show: true,
    live_sold_min: 8,
    live_sold_max: 45,
    live_view_min: 3,
    live_view_max: 25,
    live_step: 2,
    live_interval_sec: 5,
-   live_stock_show: false,
+   live_stock_show: true,
    live_stock_limit: 5,
   /* --- V3.6 Playful Pop layout: Instagram reels + blog (Content tab se) --- */ instaHandle: "", instaReels: [], blogPosts: [], showReels: true, showBlog: true, /* --- V3.9 Fashion options + editable section/PDP text --- */ showSizes: true, showColors: true, showDisclaimer: true, sectionText: {}, pdpText: { details: "", related: "", delivery: "" }, /* --- V3.10 Luxury theme content (Festive tiles, Collection tabs, Editorial banner) --- */ luxuryTiles: [], luxuryTabs: [], luxuryBanner: { img: "", eyebrow: "", title: "", button: "", cat: "" }, /* --- V3.11 Luxury: Ready To Wear tabs + Editorial slider --- */ luxuryRtwTabs: [], luxuryBanners: [], collectionPages: [], /* --- V5 Phase 4: custom pages (har theme, menu + SEO) --- */ customPages: [], /* --- V5 Phase 5: Meta (Pixel + CAPI) + custom code (har theme) --- */ meta: { pixelId: "", capiEnabled: false, testEventCode: "", hasCapiToken: false, capiTokenLast4: "" }, customCode: { head: "", body: "" }, webtools: { ga4Id: "", tiktokPixelId: "", gtmId: "", clarityId: "", gscVerification: "" }, waMessages: { orderConfirm: "", greeting: "", confirmEnabled: true }, reviewsEnabled: true, /* [REVIEWS-TOGGLE] default on */ /* --- V2 keys (Part A admin contract) --- */
   font_family: { name: "", stack: "", google: "" },
@@ -690,7 +695,7 @@ function applyProductSeo(p){
       "availability": p.stock === "out" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock"
     }
   };
-  var rating = Number(p._realReviews) > 0 ? Number(p._realRating) || 0 : 0, reviews = Number(p._realReviews) || 0;
+  var rating = ratingOf(p), reviews = reviewsOf(p);
   if (rating > 0 && reviews > 0){
     schema.aggregateRating = { "@type": "AggregateRating", "ratingValue": rating, "reviewCount": reviews };
   }
@@ -2133,9 +2138,9 @@ function openProduct(id, push){
     countUpNum($("#pdpVisiting"), liveVisiting);
       /* Stock line: per-product items_left (products.options.items_left, 1-100) likha ho to wahi dikhega; warna seeded display number [1, stockLimit] (sold/viewing jaisa). Product model mein asli stock quantity nahi hai (p.stock sirf "in"/"out" hai) — sirf in-stock products par. */
       if (_sl){
-           if (_lc.stockShow && p.stock !== "out" && p.options && typeof p.options.items_left === "number" && isFinite(p.options.items_left)){
+           if (_lc.stockShow && p.stock !== "out"){
         var _leftEl = $("#pdpStockLeft");
-              if (_leftEl) _leftEl.textContent = Math.max(1, Math.min(100, Math.floor(p.options.items_left)));
+              if (_leftEl) _leftEl.textContent = (p.options && typeof p.options.items_left === "number" && isFinite(p.options.items_left)) ? Math.max(1, Math.min(100, Math.floor(p.options.items_left))) : liveSeeded(p.id, 1, _lc.stockLimit, 202);
               _sl.hidden = false;
            } else {
                 _sl.hidden = true;
@@ -2260,7 +2265,7 @@ function pdpMegaStart(){
    if (!bar ||!tEl) return;
    let end = null, fixed = false;
    try { const raw = (typeof SETTINGS!== "undefined" && SETTINGS)? SETTINGS.mega_sale_end: null; const d = raw? new Date(raw): null; if (d && isFinite(d.getTime())){ end = d; fixed = true;}} catch (e) {}
-   if (!end){ bar.hidden = true; return; }
+   if (!end){ end = new Date(); end.setHours(23, 59, 59, 999);}
    pdpMegaEnd = end; pdpMegaFixed = fixed;
    bar.hidden = false;
    /* [MEGA-SALE] (2026-12-10): Zeebay-style % OFF / Save badge — PDP ke discount rules se (effectivePct, 90 cap; Save = old - price). Koi discount na ho to badge chhupa rehta hai. */
@@ -3484,7 +3489,8 @@ function hideStoreLoader(){
     /* Skeleton yahan remove NA karein — renderGrid products aate hi #grid badal dega (L8a). */
   };
   /* Tap-tap FIXED 2.6s: 2600ms se pehle kabhi na hatayein — sequence fixed hai (tap 2.6s -> skeleton -> store). */
-  go();
+  const e = Date.now() - __loaderT0;
+  if (e < 900) setTimeout(go, 900 - e); else go();
 }
    function showSkeletons(n){
      const g = document.getElementById("grid");
