@@ -1711,7 +1711,7 @@ let __metaInit = false;
 let __metaReady = false; /* [DEDUP-FIX] pixel init mukammal honay tak events queue */
 const __metaQueue = []; /* [DEDUP-FIX] cap 20, purana drop */
 function metaEventId(){ try { if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID(); } catch (e){} return "evt_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10); }
-function metaFbpFbc(){ const out = {}; try { const m = document.cookie.match(/(?:^|; )_fbp=([^;]*)/); if (m) out.fbp = decodeURIComponent(m[1]); const c = document.cookie.match(/(?:^|; )_fbc=([^;]*)/); if (c) out.fbc = decodeURIComponent(c[1]); } catch (e){} return out; }
+function metaFbpFbc(){ const out = {}; try { const m = document.cookie.match(/(?:^|; )_fbp=([^;]*)/); if (m && m[1]) out.fbp = m[1]; const c = document.cookie.match(/(?:^|; )_fbc=([^;]*)/); if (c && c[1]) out.fbc = c[1]; else { const q = String(location.search || "").match(/[?&]fbclid=([^&#]*)/); if (q && q[1]) out.fbc = "fb.1." + Date.now() + "." + q[1]; } } catch (e){} return out; } /* [FBC-FIX] cookie/fbclid bilkul waisa hi, decode/lowercase/truncate kabhi nahi */
 function metaLog(entry){ try { const arr = JSON.parse(localStorage.getItem(META_LOG_KEY) || "[]"); if (!Array.isArray(arr)) throw 0; arr.unshift({ t: new Date().toISOString(), ...entry }); localStorage.setItem(META_LOG_KEY, JSON.stringify(arr.slice(0, 20))); } catch (e){} }
 function metaPixelId(){ const m = (SETTINGS && SETTINGS.meta) || {}; return String(m.pixelId || "").replace(/[^0-9]/g, ""); }
 function metaCapiOn(){ const m = (SETTINGS && SETTINGS.meta) || {}; return m.capiEnabled === true; }
