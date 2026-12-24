@@ -257,29 +257,55 @@
     .ostat strong{font-size:17px}
   }
 
-/* V3 Ant Design Pro (staging) */
-:root{--ink:#001529;--bg:#f0f2f5;--accent:#1677ff;--accent-dark:#0958d9;--line:#e5e7eb;--red:#ff4d4f}
-body{background:var(--bg);color:#1f2937}
-.topbar{background:#001529;padding:10px 20px;box-shadow:0 1px 4px rgba(0,21,41,.25)}
-.card,.stat,.acard,.dash-box,.settings-box{border-radius:8px;border:1px solid #e5e7eb;box-shadow:0 1px 2px rgba(0,0,0,.04);background:#fff}
-.btn{background:#1677ff;border-radius:6px}.btn:hover{background:#4096ff}
-.btn.ghost{background:#fff;color:#374151}.btn.danger{background:#ff4d4f}
-.stat{text-align:left;border-top:3px solid #1677ff}.stat strong{font-size:28px;color:#111827}
-.acard{text-align:left}.acard strong{color:#111827}
-table th{background:#fafafa;color:#6b7280}
-input,select,textarea{border-radius:6px!important}
-#dashView{max-width:none;margin:0;padding:20px 24px 40px 252px}
-.tabs{position:fixed;left:0;top:52px;bottom:0;width:228px;background:#001529;flex-direction:column;flex-wrap:nowrap;gap:2px;padding:14px 10px;overflow-y:auto;z-index:9;margin:0}
-.tabs button{background:transparent;border:0;color:rgba(255,255,255,.72);text-align:left;border-radius:6px;padding:10px 12px;font-weight:500;display:flex;align-items:center;gap:9px;width:100%}
-.tabs button:hover{color:#fff;background:rgba(255,255,255,.08)}
-.tabs button.active{background:#1677ff;color:#fff}
-.tabs #refreshBtn{margin-left:0!important;margin-top:14px;background:rgba(255,255,255,.1);color:#fff}
-.pill{background:#fff7e6;color:#d46b08}.pill.green{background:#f6ffed;color:#389e0d}
-.bar{background:#1677ff}.bar.sales{background:#52c41a}.tsrc-fill{background:#1677ff}
-.v3-filter{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.v3-filter button{border:1px solid #d9d9d9;background:#fff;border-radius:6px;padding:6px 14px;font-weight:600}
-.v3-filter button.active{background:#1677ff;color:#fff;border-color:#1677ff}
-@media(max-width:860px){#dashView{padding:14px 12px 32px}.tabs{position:sticky;top:52px;width:auto;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:8px}.tabs button{width:auto;white-space:nowrap}.tabs #refreshBtn{margin-top:0}}
+/* V5 Expert (approved preview style, staging) */
+:root{--ink:#e8eaf0;--bg:#0b0d12;--panel:#11141b;--panel2:#151924;--muted:#8b91a3;--faint:#5c6274;--accent:#4f7cff;--accent-dark:#3a66e0;--accent-soft:rgba(79,124,255,.12);--good:#3fb97c;--warn:#d9a13b;--bad:#d95f5f;--line:rgba(255,255,255,.07);--red:#d95f5f;--radius:14px;--ease:cubic-bezier(.22,1,.36,1)}
+body{background:var(--bg);color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body::before{content:'';position:fixed;top:-120px;right:-80px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,138,61,.35),rgba(255,90,31,.1) 55%,transparent 72%);filter:blur(8px);pointer-events:none;opacity:.5;animation:orbFloat 14s ease-in-out infinite alternate;z-index:0}
+@keyframes orbFloat{from{transform:translate(0,0)}to{transform:translate(-26px,20px)}}
+h1,h2,h3,h4{font-family:'Inter',system-ui,sans-serif;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
+.topbar{background:rgba(11,13,18,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:12px 20px;box-shadow:none}
+.topbar .brand{font-family:'Inter',sans-serif;font-weight:600;font-size:15px}.topbar .brand span{color:var(--accent)}
+.topbar a{color:var(--muted)}
+.card,.stat,.acard,.dash-box,.settings-box,.prod,.sec-row,.fld-row,.cnt-row,.sp-row,.modal-card2{background:var(--panel)!important;border:1px solid var(--line);border-radius:var(--radius);box-shadow:none;color:var(--ink)}
+.card{padding:20px;animation:viewIn .5s var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.btn{background:var(--accent);border-radius:8px;font-weight:600;transition:background .2s var(--ease),transform .15s var(--ease)}
+.btn:hover{background:var(--accent-dark)}.btn:active{transform:scale(.98)}
+.btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:var(--bad)}
+.stat{text-align:left;padding:20px}.stat strong{font-size:30px;font-weight:600;letter-spacing:-.03em;color:var(--ink)}
+.stat span,.acard span,.hint,.empty-note{color:var(--muted)}
+.acard{text-align:left;padding:16px}.acard strong{color:var(--ink);font-weight:600}
+.ostat{background:var(--panel2);border:1px solid var(--line);border-radius:12px}.ostat strong{color:var(--ink)}
+table{font-size:13px}table th{background:transparent;color:var(--faint);font-size:11px;letter-spacing:.06em}
+th,td{border-bottom:1px solid var(--line);padding:12px}
+tbody tr{transition:background .18s}tbody tr:hover{background:var(--panel2)}
+input,select,textarea{background:var(--panel2)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:8px!important}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#dashView{max-width:1440px;margin:0;padding:30px 36px 48px 252px;position:relative;z-index:1}
+.tabs{position:fixed;left:0;top:53px;bottom:0;width:216px;background:transparent;border-right:1px solid var(--line);flex-direction:column;flex-wrap:nowrap;gap:2px;padding:18px 14px;overflow-y:auto;z-index:9;margin:0}
+.tabs button{background:transparent;border:0;color:var(--muted);text-align:left;border-radius:8px;padding:7px 10px;font-weight:500;font-size:13.5px;display:flex;align-items:center;gap:10px;width:100%;transition:background .2s var(--ease),color .2s var(--ease)}
+.tabs button:hover{color:var(--ink);background:var(--panel2)}
+.tabs button.active{background:var(--panel2);color:var(--ink)}
+.tabs button.active svg{color:var(--accent)}
+.tabs #refreshBtn{margin-left:0!important;margin-top:14px;border:1px solid var(--line)}
+.pill{background:rgba(217,161,59,.14);color:var(--warn);font-weight:600}
+.pill.green{background:rgba(63,185,124,.14);color:var(--good)}
+.pill.grey{background:var(--panel2);color:var(--muted)}
+.bar{background:var(--accent);transition:height 1.15s var(--ease)}
+.bar.sales{background:var(--good)}
+.tsrc-track{background:var(--panel2);height:5px}
+.tsrc-fill{background:var(--accent);transition:width 1.15s var(--ease)}
+.ostack{height:7px;border:0;background:var(--panel2)}
+.v3-filter{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;width:fit-content;margin:10px 0}
+.v3-filter button{border:0;background:none;color:var(--muted);border-radius:6px;padding:4px 11px;font-weight:500;font-size:12px;transition:background .25s var(--ease),color .25s}
+.v3-filter button:hover{color:var(--ink)}
+.v3-filter button.active{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.toast{background:var(--panel2);border:1px solid var(--line);border-radius:12px;animation:toastIn .4s var(--ease)}
+.toast.ok{border-left:3px solid var(--good)}.toast.err{border-left:3px solid var(--bad)}
+.checkline,.theme-card{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+.theme-card.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+@media(max-width:860px){#dashView{padding:18px 14px 36px}.tabs{position:sticky;top:53px;width:auto;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding:8px;background:rgba(11,13,18,.92);backdrop-filter:blur(10px)}.tabs button{width:auto;white-space:nowrap}.tabs #refreshBtn{margin-top:0}.card{padding:16px}}
 </style>
 </head>
 <body>
@@ -1153,6 +1179,14 @@ input,select,textarea{border-radius:6px!important}
 <script src="themes-v4.js"></script>
 <!-- FE-P4: CDN + local copy dono fail hon to user-visible error (p-x7k94f.js tab bhi load nahi hoga). -->
 <script>if(!window.supabase){var d=document.createElement("div");d.setAttribute("role","alert");d.style.cssText="background:#fee2e2;border:2px solid #ef4444;color:#991b1b;border-radius:10px;padding:14px;margin:16px;font-weight:700";d.textContent="Supabase library load nahi hui (CDN aur local copy dono fail) — page reload karein ya internet check karein.";document.body.appendChild(d);}</script>
-  <script src="p-x7k94f.js?v=v3ant1"></script>
+  <script src="p-x7k94f.js?v=v5exp1"></script>
+<script>
+/* V5 expert: smooth count-up (1.4s easeOutQuart) + bar fill, preview jaisa */
+(function(){var seen=new WeakSet();
+function countUp(el){var raw=el.textContent.trim();var m=raw.match(/^(Rs\.?\s*)?([\d,]+)(.*)$/);if(!m)return;var target=parseInt(m[2].replace(/,/g,''),10);if(!target||target<2)return;var pre=m[1]||'',suf=m[3]||'',t0=null;
+function step(t){if(!t0)t0=t;var p=Math.min((t-t0)/1400,1);var e=1-Math.pow(1-p,4);el.textContent=pre+Math.round(target*e).toLocaleString('en-US')+suf;if(p<1)requestAnimationFrame(step)}requestAnimationFrame(step)}
+function scan(){document.querySelectorAll('.stat strong,.acard strong,.ostat strong').forEach(function(el){if(!seen.has(el)&&el.textContent.trim()&&el.offsetParent!==null){seen.add(el);countUp(el)}})}
+new MutationObserver(function(){requestAnimationFrame(scan)}).observe(document.body,{childList:true,subtree:true});scan();})();
+</script>
 </body>
 </html>
