@@ -2245,6 +2245,33 @@ function renderOrderStatusGauge(){
   }));
 }
 
+/* Live visitors: pichle 5 minute mein site par aaye unique visitors (session se ginay jate hain,
+   taake aik banda kai page khole to aik hi gina jaye). */
+function countLiveVisitors(rows){
+  const cutoff = Date.now() - 5 * 60 * 1000;
+  const seen = new Set();
+  (rows || []).forEach((v, i) => {
+    const t = new Date(v.created_at).getTime();
+    if (!isNaN(t) && t >= cutoff) seen.add(v.session_id || ("row:" + (v.id != null ? v.id : i)));
+  });
+  return seen.size;
+}
+function setLiveVisitors(n){
+  const el = document.getElementById("liveVisitors");
+  if (el) el.textContent = Number(n || 0).toLocaleString("en-PK");
+}
+async function refreshLiveVisitors(){
+  try {
+    const since = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const { data, error } = await sb.from("visits").select("session_id,created_at").eq("store_id", STORE_ID).gte("created_at", since);
+    if (error) throw error;
+    setLiveVisitors(countLiveVisitors(data || []));
+  } catch (e) { /* live count na mile to purana number rehne do, dashboard na roko */ }
+}
+function startLiveVisitors(){
+  if (window.__liveVisitorsTimer) return;
+  window.__liveVisitorsTimer = setInterval(refreshLiveVisitors, 60 * 1000);
+}
 async function loadDashboard(){
   /* Visits: sirf pichle 30 din fetch hote hain (performance). */
   let visits = [];
@@ -2276,7 +2303,8 @@ async function loadDashboard(){
   const visits7rows = visits.filter(v => keys7.includes(dayKeyOf(new Date(v.created_at))));
   const unique7 = new Set(visits7rows.map(v => v.session_id).filter(Boolean)).size;
   setCard("avToday", vToday); setCard("avYesterday", vYest); setCard("av7", v7); setCard("avUnique7", unique7);
-  const liveEl = document.getElementById("liveVisitors"); if (liveEl) liveEl.textContent = vToday.toLocaleString("en-PK");
+  setLiveVisitors(countLiveVisitors(visits));
+  startLiveVisitors();
   updateKpiExtras();
 
   const oToday = oSumBy[todayK] || 0, oYest = oSumBy[yestK] || 0;
