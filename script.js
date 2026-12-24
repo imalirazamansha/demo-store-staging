@@ -1695,6 +1695,25 @@ function trackPage(page){
      sb.rpc("track_visit", { p_store_id: row.store_id || null, p_page: row.page, p_referrer_host: row.referrer_host, p_utm_source: row.utm_source, p_device: row.device, p_session_id: row.session_id }).then(() => {}, () => {});
   } catch (e) { /* tracking fail = silent */ }
 }
+/* Live presence heartbeat: pageview sirf session mein ek dafa likha jata hai,
+   is liye jo visitor 5 minute se zyada ruka rahe wo "live now" se ghayab ho
+   jata tha. Har 90 second mein page="presence" ping jata hai (sirf tab visible
+   ho to); admin isay sirf live count mein ginta hai, visitor totals/chart/
+   traffic mein NAHI. 90s = 40 ping/hour/device, track_visit ki 100/hour/IP
+   limit ke andar (2 device ek hi IP par bhi 80/hour). */
+function presencePing(){
+  try {
+    if (!STORE_ID || document.hidden) return;
+    const ua = navigator.userAgent || "";
+    const device = (window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(ua)) ? "mobile" : "desktop";
+    sb.rpc("track_visit", { p_store_id: STORE_ID, p_page: "presence", p_referrer_host: null, p_utm_source: null, p_device: device, p_session_id: visitSessionId() }).then(() => {}, () => {});
+  } catch (e) { /* presence fail = silent */ }
+}
+function startPresence(){
+  if (window.__presenceTimer) return;
+  window.__presenceTimer = setInterval(presencePing, 90 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) presencePing(); });
+}
 
 /* ---------- Pages ---------- */
 const PAGE_IDS = ["homeView", "productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage", "cartPage", "checkoutPage", "successPage", "funnelPage"];
@@ -3527,6 +3546,7 @@ async function boot(){
   try { cart = JSON.parse(localStorage.getItem(CART_KEY) || "{}") || {}; } catch (e) { cart = {}; }
   if (!cart || typeof cart !== "object" || Array.isArray(cart)) cart = {};
      trackPage("home"); /* pehla pageview — showPage init par nahi chalta */
+     startPresence(); /* live visitors heartbeat shuru */
   /* LOADER-OPT5 (2026-12-10): loader settings ready hone par hate — products render par nahi. hideStoreLoader tap ko kam az kam 2.6s dikhata hai (fixed), phir skeleton nazar aata hai jab tak products render na hon. 5s safety timeout fallback hai. */
      loadSettings().then(hideStoreLoader, hideStoreLoader);
      loadProducts().catch(function(){});

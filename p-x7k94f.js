@@ -2291,6 +2291,10 @@ async function loadDashboard(){
     msg.textContent = "Visits load nahi ho sakay (analytics migration run hai to thori dair mein data aana shuru hoga): " + e.message;
     msg.className = "msg err";
   }
+  /* Presence heartbeat rows sirf live count ke liye hain — visitor totals,
+     chart aur traffic mein inhein kabhi na ginno, warna numbers phool jayenge. */
+  const liveRows = visits;
+  visits = visits.filter(v => v.page !== "presence");
   const orders = ORDERS_CACHE.filter(o => o.status !== "Cancelled" && !isDeletedOrder(o));
   const countByDay = rows => { const m = {}; rows.forEach(r => { const k = dayKeyOf(new Date(r.created_at)); m[k] = (m[k] || 0) + 1; }); return m; };
   const sumByDay = rows => { const m = {}; rows.forEach(r => { const k = dayKeyOf(new Date(r.created_at)); m[k] = (m[k] || 0) + Number(r.total || 0); }); return m; };
@@ -2303,7 +2307,7 @@ async function loadDashboard(){
   const visits7rows = visits.filter(v => keys7.includes(dayKeyOf(new Date(v.created_at))));
   const unique7 = new Set(visits7rows.map(v => v.session_id).filter(Boolean)).size;
   setCard("avToday", vToday); setCard("avYesterday", vYest); setCard("av7", v7); setCard("avUnique7", unique7);
-  setLiveVisitors(countLiveVisitors(visits));
+  setLiveVisitors(countLiveVisitors(liveRows));
   startLiveVisitors();
   updateKpiExtras();
 
