@@ -2107,7 +2107,13 @@ function setCard(id, value, label){
   if (label !== undefined){ const span = el.parentElement.querySelector("span"); if (span) span.textContent = label; }
 }
 function sourceOf(v){
-  if (v.utm_source) return v.utm_source;
+  const u = String(v.utm_source || "").toLowerCase();
+  if (u){ if (u.includes("facebook")||u==="fb"||u.includes("fb.")) return "Facebook";
+    if (u.includes("instagram")||u==="ig") return "Instagram";
+    if (u.includes("google")) return "Google";
+    if (u.includes("whatsapp")||u==="wa") return "WhatsApp";
+    if (u.includes("tiktok")) return "TikTok";
+    return v.utm_source; }
   const h = String(v.referrer_host || "direct").toLowerCase();
   if (!h || h === "direct") return "Direct";
   if (h.includes("google")) return "Google";
@@ -2129,9 +2135,14 @@ async function loadDashboard(){
   const msg = $("#dashMsg");
   try {
     const since = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
-    const { data, error } = await sb.from("visits").select("*").eq("store_id", STORE_ID).gte("created_at", since).order("created_at", { ascending: false }).limit(5000);
-    if (error) throw error;
-    visits = data || [];
+    /* Supabase ek request mein max 1000 rows deta hai — page by page lao taake 1000 par ruk na jaye. */
+    visits = [];
+    for (let from = 0; from < 20000; from += 1000){
+      const { data, error } = await sb.from("visits").select("*").eq("store_id", STORE_ID).gte("created_at", since).order("created_at", { ascending: false }).range(from, from + 999);
+      if (error) throw error;
+      visits = visits.concat(data || []);
+      if (!data || data.length < 1000) break;
+    }
     msg.textContent = ""; msg.className = "msg";
   } catch (e) {
     msg.textContent = "Visits load nahi ho sakay (analytics migration run hai to thori dair mein data aana shuru hoga): " + e.message;
@@ -2154,8 +2165,8 @@ async function loadDashboard(){
   const o7 = sumKeys(oSumBy, keys7), o30 = sumKeys(oSumBy, keys30);
   const oAll = orders.reduce((s, o) => s + Number(o.total || 0), 0);
   const ocToday = oCntBy[todayK] || 0, ocYest = oCntBy[yestK] || 0, oc7 = sumKeys(oCntBy, keys7);
-  setCard("asToday", fmt(oToday), `Aaj ki sales • ${ocToday} orders`);
-  setCard("asYesterday", fmt(oYest), `Kal ki sales • ${ocYest} orders`);
+  setCard("asToday", fmt(oToday), `Sales Today (aaj) • ${ocToday} orders`);
+  setCard("asYesterday", fmt(oYest), `Sales Yesterday (kal) • ${ocYest} orders`);
   setCard("as7", fmt(o7)); setCard("as30", fmt(o30)); setCard("asAll", fmt(oAll));
   setCard("asAov", orders.length ? fmt(Math.round(oAll / orders.length)) : "Rs.0");
   setCard("asOrders7", oc7);
@@ -2175,7 +2186,7 @@ async function loadDashboard(){
     visits.forEach(v => { const s = sourceOf(v); counts[s] = (counts[s] || 0) + 1; });
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
     tWrap.innerHTML = top.map(([name, n]) => { const pct = Math.round(n / visits.length * 100); return `<div class="tsrc-row"><span>${esc(name)}</span><div class="tsrc-track"><div class="tsrc-fill" style="width:${pct}%"></div></div><span class="tsrc-num">${n} • ${pct}%</span></div>`; }).join("")
-      + `<p class="hint" style="margin-top:8px">Total ${visits.length} visits (pichle 30 din ke loaded data par).</p>`;
+      + `<p class="hint" style="margin-top:8px">Total ${visits.length} visits (last 30 days).</p>`;
   }
 
   /* Top products (saare non-cancelled orders se) */
@@ -2196,7 +2207,25 @@ async function loadDashboard(){
   $("#recentOrdersWrap").innerHTML = recent.length
     ? `<table><tbody>${recent.map(o => `<tr><td><strong>#${o.id}</strong></td><td>${esc(o.customer_name)}</td><td>${fmt(o.total)}</td><td><span class="pill">${esc(o.status)}</span></td><td><small style="color:var(--muted)">${new Date(o.created_at).toLocaleString("en-PK",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</small></td></tr>`).join("")}</tbody></table>`
     : `<p class="empty-note">Abhi tak koi order record nahi.</p>`;
+  window.__v3 = { vBy, oCntBy };
+  renderV3Chart(7);
 }
+function renderV3Chart(days){
+  const el = document.getElementById("v3Chart"); if (!el || !window.__v3) return;
+  let keys;
+  if (days === 0){ const all = Object.keys(window.__v3.vBy).concat(Object.keys(window.__v3.oCntBy)).sort(); keys = all.length ? all : lastNDayKeys(7); }
+  else if (days === 2){ keys = [dayKeyOf(startOfDay(-1))]; }
+  else keys = lastNDayKeys(days);
+  const vs = keys.map(k => window.__v3.vBy[k] || 0), os = keys.map(k => window.__v3.oCntBy[k] || 0);
+  const W = 720, H = 220, P = 34, mv = Math.max(...vs, 1), mo = Math.max(...os, 1);
+  const X = i => keys.length === 1 ? W/2 : P + i * (W - 2*P) / (keys.length - 1);
+  const line = (arr, m) => arr.map((v,i) => X(i) + "," + (H - P - v/m*(H-2*P))).join(" ");
+  const dots = (arr, m, c, lab) => arr.map((v,i) => `<circle cx="${X(i)}" cy="${H-P-v/m*(H-2*P)}" r="4" fill="${c}"><title>${keys[i]} — ${lab}: ${v}</title></circle>`).join("");
+  const labs = keys.map((k,i) => (keys.length <= 8 || i % Math.ceil(keys.length/8) === 0) ? `<text x="${X(i)}" y="${H-8}" font-size="11" fill="#6b7280" text-anchor="middle">${new Date(k+"T00:00:00").toLocaleDateString("en-PK",{weekday:"short",day:"numeric"})}</text>` : "").join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img"><polyline points="${line(vs,mv)}" fill="none" stroke="#1677ff" stroke-width="2.5"/>${dots(vs,mv,"#1677ff","Visitors")}<polyline points="${line(os,mo)}" fill="none" stroke="#52c41a" stroke-width="2.5"/>${dots(os,mo,"#52c41a","Orders")}${labs}</svg><p class="hint"><span style="color:#1677ff">●</span> Visitors (max ${mv}/day) &nbsp; <span style="color:#52c41a">●</span> Orders (max ${mo}/day) — point par cursor/tap karein, number dikhega.</p>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest("#v3Filter button"); if (!b) return; document.querySelectorAll("#v3Filter button").forEach(x => x.classList.toggle("active", x === b)); renderV3Chart(Number(b.dataset.days)); });
+
 
 /* ---------- Store Settings ---------- */
 function normalizeHeroSlides(rawHero){
