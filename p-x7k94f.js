@@ -2245,10 +2245,11 @@ function renderOrderStatusGauge(){
   }));
 }
 
-/* Live visitors: pichle 5 minute mein site par aaye unique visitors (session se ginay jate hain,
-   taake aik banda kai page khole to aik hi gina jaye). */
+/* Live visitors: pichle 2 minute mein site par aaye unique visitors (session se ginay jate hain,
+   taake aik banda kai page khole to aik hi gina jaye). Store har 30 second mein presence
+   ping bhejta hai, is liye ruka hua visitor live rehta hai aur gaya hua ~2 minute mein hat jata hai. */
 function countLiveVisitors(rows){
-  const cutoff = Date.now() - 5 * 60 * 1000;
+  const cutoff = Date.now() - 2 * 60 * 1000;
   const seen = new Set();
   (rows || []).forEach((v, i) => {
     const t = new Date(v.created_at).getTime();
@@ -2262,7 +2263,7 @@ function setLiveVisitors(n){
 }
 async function refreshLiveVisitors(){
   try {
-    const since = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
     const { data, error } = await sb.from("visits").select("session_id,created_at").eq("store_id", STORE_ID).gte("created_at", since);
     if (error) throw error;
     setLiveVisitors(countLiveVisitors(data || []));
@@ -2270,7 +2271,7 @@ async function refreshLiveVisitors(){
 }
 function startLiveVisitors(){
   if (window.__liveVisitorsTimer) return;
-  window.__liveVisitorsTimer = setInterval(refreshLiveVisitors, 60 * 1000);
+  window.__liveVisitorsTimer = setInterval(refreshLiveVisitors, 30 * 1000);
 }
 async function loadDashboard(){
   /* Visits: sirf pichle 30 din fetch hote hain (performance). */

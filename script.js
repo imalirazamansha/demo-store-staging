@@ -1696,11 +1696,14 @@ function trackPage(page){
   } catch (e) { /* tracking fail = silent */ }
 }
 /* Live presence heartbeat: pageview sirf session mein ek dafa likha jata hai,
-   is liye jo visitor 5 minute se zyada ruka rahe wo "live now" se ghayab ho
-   jata tha. Har 90 second mein page="presence" ping jata hai (sirf tab visible
-   ho to); admin isay sirf live count mein ginta hai, visitor totals/chart/
-   traffic mein NAHI. 90s = 40 ping/hour/device, track_visit ki 100/hour/IP
-   limit ke andar (2 device ek hi IP par bhi 80/hour). */
+   is liye jo visitor live window (2 minute) se zyada ruka rahe wo "live now"
+   se ghayab ho jata tha. Har 30 second mein page="presence" ping jata hai
+   (sirf tab visible ho to); admin isay sirf live count mein ginta hai, visitor
+   totals/chart/traffic mein NAHI. 30s ping + 2 minute window = banda chala
+   jaye to zyada se zyada ~2 minute mein live se hat jata hai, aur ruka rahe
+   to har ping se live rehta hai. NOTE: 30s = 120 ping/hour/device — agar
+   track_visit ki 100/hour/IP limit ab bhi lagi hai to lambi session mein
+   ping reject ho sakta hai; staging par ye check karna baaki hai. */
 function presencePing(){
   try {
     if (!STORE_ID || document.hidden) return;
@@ -1711,7 +1714,8 @@ function presencePing(){
 }
 function startPresence(){
   if (window.__presenceTimer) return;
-  window.__presenceTimer = setInterval(presencePing, 90 * 1000);
+  presencePing(); /* page khulte hi pehla ping — live count mein foran aaye */
+  window.__presenceTimer = setInterval(presencePing, 30 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) presencePing(); });
 }
 
