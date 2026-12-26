@@ -4599,12 +4599,15 @@ function acProductLinks(items, token){ /* [RECOVERY-TRACKING] token = kis cart s
   var store = new URLSearchParams(location.search).get("store");
   var qs = [];
   if (store) qs.push("store=" + encodeURIComponent(store));
-  if (token) qs.push("rc=" + encodeURIComponent(token));
-  var query = qs.length ? ("?" + qs.join("&")) : "";
   var links = items.map(function(l){
     var prod = (typeof PRODUCTS_CACHE !== "undefined" ? PRODUCTS_CACHE : []).find(function(x){ return String(x.id) === String(l.id) || x.name === l.name; });
     var slug = (prod && prod.slug) || l.slug || (l.name ? l.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "");
-    return slug ? (location.origin + base + slug + query) : "";
+    if (!slug) return "";
+    /* Query-form link: base index har jagah serve hota hai (staging GH
+       Pages subpath + production root). Slug-path staging par 404 tha. */
+    var q2 = qs.concat(["product=" + encodeURIComponent(slug)]);
+    if (token) q2.push("rc=" + encodeURIComponent(token));
+    return location.origin + base + "?" + q2.join("&");
   }).filter(Boolean);
   return links.length ? ("Product link: " + links.join(" ")) : "";
 }
