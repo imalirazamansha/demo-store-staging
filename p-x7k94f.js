@@ -4592,10 +4592,19 @@ async function acUpdateBadge(){
 }
 function acProductLinks(items, token){ /* [RECOVERY-TRACKING] token = kis cart se order aaya */
   if (!Array.isArray(items) || !items.length) return "";
+  /* Link admin wali jagah se banao: origin + base path (staging subpath
+     /demo-store-staging/ bhi saath rahe, production root par "/") +
+     slug. ?store= admin URL mein ho to woh bhi, phir rc token. */
+  var base = location.pathname.replace(/[^/]*$/, "");
+  var store = new URLSearchParams(location.search).get("store");
+  var qs = [];
+  if (store) qs.push("store=" + encodeURIComponent(store));
+  if (token) qs.push("rc=" + encodeURIComponent(token));
+  var query = qs.length ? ("?" + qs.join("&")) : "";
   var links = items.map(function(l){
     var prod = (typeof PRODUCTS_CACHE !== "undefined" ? PRODUCTS_CACHE : []).find(function(x){ return String(x.id) === String(l.id) || x.name === l.name; });
     var slug = (prod && prod.slug) || l.slug || (l.name ? l.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "");
-    return slug ? (location.origin + "/" + slug + (token ? ("?rc=" + encodeURIComponent(token)) : "")) : "";
+    return slug ? (location.origin + base + slug + query) : "";
   }).filter(Boolean);
   return links.length ? ("Product link: " + links.join(" ")) : "";
 }
