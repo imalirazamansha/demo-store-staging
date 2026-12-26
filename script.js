@@ -2956,11 +2956,24 @@ function acScheduleSave(){
   if (_acTimer) clearTimeout(_acTimer);
   _acTimer = setTimeout(acSaveAbandoned, 1200);
 }
+function acRecoveryToken(){
+  try {
+    var q = new URLSearchParams(location.search).get("rc");
+    if (q){ localStorage.setItem("sn_rc_token", q); return q; }
+    return localStorage.getItem("sn_rc_token") || "";
+  } catch (e) { return ""; }
+}
+acRecoveryToken(); /* [RECOVERY-TRACKING] WhatsApp link ka token yaad rakho */
 function acMarkRecovered(phone, orderId){
   var normalized = acNormalizePhone(phone);
   if (!STORE_ID || !normalized || !orderId) return;
   _acLastSig = "";
   acRpc("mark_abandoned_recovered", { p_store_id: STORE_ID, p_phone: normalized, p_order_id: orderId });
+  /* [RECOVERY-TRACKING] hisaab ke liye: kis tareeqay se recover hua.
+     Fire-and-forget — fail ho to order par koi asar nahi. */
+  acRpc("mark_cart_recovered_v2", { p_store_id: STORE_ID, p_phone: normalized,
+    p_order_id: orderId, p_token: acRecoveryToken() || null });
+  try { localStorage.removeItem("sn_rc_token"); } catch (e) {}
 }
 (function(){
   var form = document.getElementById("checkoutForm");
