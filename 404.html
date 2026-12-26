@@ -1,4 +1,713 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Page nahi mila</title></head>
-<body style="font-family:sans-serif;text-align:center;padding:60px 20px">
-<h1>Page nahi mila</h1><p>Ye page maujood nahi hai.</p>
-<p><a href="./">Store par wapas jayein</a></p></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShopNest — Pakistan Ka Smart Store</title>
+<meta name="description" content="Smart gadgets and everyday essentials with Cash on Delivery across Pakistan.">
+<!-- M-3 / DEC-19: CSP meta (GitHub Pages custom headers nahi bhej sakta — meta hi ek rasta hai).
+     NOTE: decisions doc ki list mein connect-src/style-src/font-src/media-src nahi thay, lekin baghair un ke
+     page kaam hi nahi karta (Supabase RPCs, Google Fonts, reels video sab block ho jate) — is liye ye
+     minimal allowances zaroori hain. frame-ancestors meta mein kuch browsers ignore karte hain (DEC-19);
+     storefront ko embed hona bhi ho sakta hai, is liye yahan frame-buster nahi lagaya (sirf admin/HQ par hota hai). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://connect.facebook.net https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://analytics.tiktok.com 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src https: data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://connect.facebook.net https://*.facebook.com https://www.google-analytics.com https://analytics.google.com https://www.googletagmanager.com https://*.clarity.ms https://analytics.tiktok.com https://region1.google-analytics.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; upgrade-insecure-requests">
+<style>
+/* FE-A1: visible keyboard focus (storefront) — styles.css mein koi :focus-visible rule nahi hai. */
+:focus-visible{outline:3px solid var(--green,#1d7a3d);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{border-radius:6px}
+/* FE-P5: noscript + FE-P4: CDN-error banners. */
+.noscript-msg,.cdn-error{max-width:720px;margin:14px auto;padding:14px 18px;border-radius:12px;text-align:center;font-size:15px;line-height:1.6}
+.noscript-msg{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.cdn-error{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+     /* SPEED FIX (2026-12-25): page ab chhupa NAHI rehta — pehli paint par hi
+        header/skeleton nazar aata hai, data baad mein bharta hai. Default rang
+        Tapkart ke asal rang (navy #0B1F3A + orange #FF6A00) hain taake asal
+        theme lagne par jhalak na aaye; cached theme ho to wohi jeet-ta hai
+        (neeche wala early script inline vars laga deta hai). */
+/* PageSpeed Phase 2: critical CSS inline (above-the-fold only); full styles.css loads async. */
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:#fff;color:#171717}img{max-width:100%}.marquee{overflow:hidden;white-space:nowrap}.marquee-track{display:inline-flex}.site-header{position:sticky;top:0;z-index:50;background:#fff}.logo-img{height:40px;width:auto;display:block}.hero{overflow:hidden}.hero-track{display:flex;transition:transform .5s ease}.hero-slide{min-width:100%}.hero-inner{max-width:1180px;width:100%;margin:0 auto;padding:42px 16px;display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:24px}.hero-copy h1{font-family:Poppins,Inter,sans-serif;font-size:clamp(34px,5vw,64px);line-height:1.02;margin:10px 0}.hero-img{width:100%;height:360px;object-fit:cover;border-radius:20px;display:block}body .hero-slide.is-image-only{min-height:0!important;height:auto!important;padding:0!important;background:none!important;background-image:none!important;align-self:flex-start}body .hero-slide.is-image-only::before,body .hero-slide.is-image-only::after{content:none!important;background:none!important}.hero-slide.is-image-only picture{display:block;width:100%;line-height:0}.hero-slide.is-image-only .hero-banner-img{width:100%!important;max-width:none}.hero-banner-img{display:block;width:100%;height:auto;object-fit:contain;object-position:center}@media(max-width:760px){.hero-banner-img{height:auto}}@media(max-width:640px){.hero-inner{grid-template-columns:1fr;padding-top:32px;padding-bottom:48px}.hero-copy h1{font-size:32px}.hero-img{height:200px}.logo-img{height:34px}}
+/* CLS fix 2026-12-16: pehli paint par hi final layout ki jagah reserve —
+   styles.css async aata hai aur hero/marquee/catnav JS se bharte hain,
+   reserve na ho to poora homepage neeche dhakel jata tha (CLS 0.67). */
+:root{--announce-h:32px;--navy:#0B1F3A;--line:#E2E8F0;--green:#FF6A00;--mint:#FF8F40;--green-dark:#B34A00;--accent:#FF6A00}
+body:not(.theme-luxury){padding-top:var(--announce-h,32px)}
+.marquee{position:fixed;top:0;left:0;right:0;z-index:46;height:32px;padding:8px 0;background:var(--marquee-bg,var(--navy));color:#fff}
+.marquee-group{display:flex;white-space:nowrap}.marquee-group span{font-size:12.5px;font-weight:800;letter-spacing:.07em;line-height:16px;padding:0 34px}
+body.theme-luxury .marquee{display:none}
+.site-header{position:static;padding:10px 12px 8px;box-shadow:0 5px 22px rgba(10,43,78,.08)}
+.header-pill{max-width:1180px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 10px;box-shadow:0 5px 18px rgba(10,43,78,.07)}
+.icon-btn{position:relative;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#fff;display:inline-flex;align-items:center;justify-content:center}
+.logo{display:flex;align-items:center;gap:8px;text-decoration:none;white-space:nowrap}
+.catnav{max-width:1180px;margin:8px auto 0;display:flex;gap:5px;overflow-x:auto;padding:2px 4px;min-height:32px;scrollbar-width:none}
+body.theme-luxury .catnav{display:none}
+.hero-slider{position:relative}
+#heroTrack:empty{min-height:33.333vw}
+.hero-slide.is-image-only picture{aspect-ratio:3/1}
+.hero-slide.is-image-only .hero-banner-img{aspect-ratio:3/1;height:auto}
+.trust-strip{background:var(--navy);color:#fff}
+.trust-grid{max-width:1180px;margin:0 auto;padding:18px 16px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.trust-grid div{text-align:center;padding:3px 8px}
+.trust-grid strong{display:block;font-size:13px;letter-spacing:.06em}
+.trust-grid span{display:block;font-size:12.5px;margin-top:4px}
+.wrap{max-width:1180px;margin:0 auto;padding-left:16px;padding-right:16px}
+.section{padding-top:52px;padding-bottom:52px}
+.eyebrow{font-size:12.5px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;text-align:center;margin:0 0 8px}
+.section-title{font-size:clamp(26px,5.2vw,42px);line-height:1.08;text-align:center;text-transform:uppercase;margin:0 0 26px}
+.float-stack{position:fixed;right:17px;bottom:19px;z-index:80;display:flex;flex-direction:column;gap:10px}
+.float-btn{width:53px;height:53px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+@media(max-width:760px){#heroTrack:empty{min-height:56.25vw}.hero-slide.is-image-only picture{aspect-ratio:16/9}.hero-slide.is-image-only .hero-banner-img{aspect-ratio:16/9}.trust-grid{grid-template-columns:repeat(2,1fr)}.section{padding-top:38px;padding-bottom:38px}}
+@media(max-width:520px){.header-pill{padding:6px}.icon-btn{width:38px;height:38px}}
+
+body.route-nonhome #homeView{visibility:hidden}
+</style>
+     <noscript><style>body{visibility:visible !important}</style></noscript>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://wpostzpztqaxgrbiwznv.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
+<link rel="preload" as="image" fetchpriority="high" href="https://wpostzpztqaxgrbiwznv.supabase.co/storage/v1/object/public/product-images/ad027191-c785-414f-a19c-8f3be277783c/profile/1797189803895-1jfh5il3.webp"><!-- PageSpeed Phase 1: preload current logo (LCP element on mobile; update if logo changes) + first hero slide; update this URL if slide 1 changes in admin. Supabase image transforms return 403, so a smaller mobile variant is not available yet (script.js will use mobile_image when a slide provides one). --><link rel="preload" as="image" fetchpriority="high" media="(max-width:760px)" href="https://wpostzpztqaxgrbiwznv.supabase.co/storage/v1/object/public/product-images/ad027191-c785-414f-a19c-8f3be277783c/hero/slide-1-mobile/1797450611080-w9suqi3i.webp"><link rel="preload" as="image" fetchpriority="high" media="(min-width:761px)" href="https://wpostzpztqaxgrbiwznv.supabase.co/storage/v1/object/public/product-images/ad027191-c785-414f-a19c-8f3be277783c/hero/slide-1/1797367326751-n3buxhyh.webp"><link rel="preload" as="style" href="/demo-store-staging/styles.css?v=clsfix1" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="/demo-store-staging/styles.css?v=clsfix1"></noscript>
+</head>
+<body>
+     <div id="storeLoader" class="store-loader" aria-hidden="true"><div class="tap-stage"><div class="tap-ripple"></div><div class="tap-ripple r2"></div><svg class="tap-bag" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 22h36l-3.2 26.2a5 5 0 0 1-5 4.3H22.2a5 5 0 0 1-5-4.3L14 22Z" fill="#FF6A00"/><path d="M23 22v-3a9 9 0 0 1 18 0v3" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="36" r="4.5" fill="#fff"/></svg><div class="tap-point"></div><div class="tap-hand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z" fill="#FFFFFF" stroke="#0B1F3A" stroke-width=".65" stroke-linejoin="round"/></svg></div></div><div class="tap-word" id="loaderStoreName"><span>T</span><span>A</span><span>P</span><span>K</span><span>A</span><span>R</span><span>T</span></div><div class="tap-sub" id="loaderStoreSub">Jo Chahiye, Aik Tap Par</div></div>
+     <script>/* [BACKFLOW-STEP1] (2026-12-10): back/forward reload par loader NA dikhayein — ye script parse ke waqt chalti hai (pehli paint se pehle), is liye back par navy tap screen kabhi nazar nahi aati. Fresh load ("navigate"/"reload") par loader waisa hi chalta hai. */(function(){try{var t=null;var e=performance.getEntriesByType("navigation");if(e&&e.length){t=e[0].type;}else if(performance.navigation){t=performance.navigation.type===2?"back_forward":null;}if(t==="back_forward"){var l=document.getElementById("storeLoader");if(l&&l.parentNode){l.parentNode.removeChild(l);}}}catch(_){}})();setTimeout(function(){var l=document.getElementById("storeLoader");if(l&&!l.classList.contains("done")){l.classList.add("done");setTimeout(function(){if(l.parentNode)l.parentNode.removeChild(l);},600);}},6000);</script>
+     <script>/* [LOADER-STORE-NAME] Loader par usi store ka naam jo khul rahi hai. Cache (pichli visit par settings se save) pehle; Tapkart (tapkart.store / slug shopnest) par TAPKART hi; naam maloom na ho to generic Loading, kisi aur store ka naam kabhi nahi. */(function(){try{var slug="shopnest";try{var q=new URLSearchParams(location.search).get("store");if(q)slug=q.trim().toLowerCase();else{var s=sessionStorage.getItem("sn_store_slug");if(s)slug=s;}}catch(e){}var name="";try{name=localStorage.getItem("sn_loader_name_"+slug)||"";}catch(e){}var isTap=(/(^|\.)tapkart\.store$/.test(location.hostname)||slug==="shopnest");if(!name&&isTap)name="TAPKART";var w=document.getElementById("loaderStoreName"),sub=document.getElementById("loaderStoreSub");if(w){if(name){w.textContent="";String(name).toUpperCase().split("").forEach(function(ch,i){var sp=document.createElement("span");sp.textContent=ch;sp.style.animationDelay=(0.05+i*0.15)+"s";w.appendChild(sp);});}else{w.textContent="";}}if(sub&&!isTap)sub.textContent="Loading\u2026";}catch(e){}})();</script>
+<script>
+/* SPEED FIX (2026-12-25): page chhupana band. Cached theme ho to wohi pehle
+   lagayen; cache na ho to default rang inline laga kar page FORAN dikhayen —
+   Tapkart (tapkart.store / slug shopnest) par navy+orange, baaki stores par
+   platform default (navy+green). Asal theme RPC ke baad applyTheme() lagata
+   hai; rang qareeb honay se jhalak nahi aati. 10s wala poller khatam. */
+     (function(){ try {
+  var slug = "shopnest", qParam = null, sessSlug = null;
+  try {
+    qParam = new URLSearchParams(location.search).get("store");
+    if (qParam) slug = qParam.trim().toLowerCase();
+    else { sessSlug = sessionStorage.getItem("sn_store_slug"); if (sessSlug) slug = sessSlug; }
+  } catch (e) {}
+  var data = null;
+  try { var raw = localStorage.getItem("sn_theme_" + slug); if (raw) data = JSON.parse(raw); } catch (e) { data = null; }
+  if (data && data.classes) {
+    for (var i = 0; i < data.classes.length; i++) document.body.classList.add(data.classes[i]);
+    if (data.vars) { var r0 = document.documentElement; for (var k in data.vars) r0.style.setProperty(k, data.vars[k]); }
+  } else {
+    var host = (location.hostname || "").toLowerCase();
+    var isTap = /(^|\.)tapkart\.store$/.test(host) || slug === "shopnest" && (!!qParam || /(github\.io|pages\.dev)$/.test(host));
+    var r = document.documentElement;
+    if (isTap) {
+      r.style.setProperty("--navy", "#0B1F3A");
+      r.style.setProperty("--green", "#FF6A00");
+      r.style.setProperty("--mint", "#FF8F40");
+      r.style.setProperty("--green-dark", "#B34A00");
+      r.style.setProperty("--accent", "#FF6A00");
+    } else {
+      r.style.setProperty("--navy", "#0A2B4E");
+      r.style.setProperty("--green", "#22C55E");
+      r.style.setProperty("--mint", "#34D399");
+      r.style.setProperty("--green-dark", "#15803d");
+      r.style.setProperty("--accent", "#22C55E");
+    }
+  }
+  /* [OPTION2] Non-home refresh par homepage ki jhalak na aaye. */
+  try { var _p = String(location.pathname || "/"); if (_p.indexOf("/demo-store-staging/") === 0) _p = _p.slice(19); var _parts = _p.split("/").filter(function(x){ return x; }); var _hs2 = null; try { _hs2 = history.state; } catch(e2){} if (_parts.length || (_hs2 && (_hs2.view === "cart" || _hs2.view === "checkout"))) document.body.classList.add("route-nonhome"); } catch(e){}
+  document.body.classList.add("theme-ready");
+                    } catch (e) { try { document.body.classList.add("theme-ready"); } catch (e2) {} } })();
+</script>
+<!-- FE-P5: JavaScript band ho to saaf message (khali page nahi). -->
+<noscript><div class="noscript-msg"><strong>JavaScript on karein</strong> — is store ko dekhne aur order karne ke liye browser mein JavaScript on karna zaroori hai.</div></noscript>
+<!-- FE-P4: supabase-js CDN + local copy dono fail hon to ye banner dikhta hai (script.js guard + fallback script se). -->
+<div class="cdn-error" id="cdnError" hidden><strong>Store load nahi ho saka.</strong> Internet check karke page refresh karein — agar masla rahe to store se rabta karein.</div>
+
+<!-- ===== SVG ICON SPRITE (UI stroke icons + brand icons) =====
+     Stroke icons: <symbol id="i-*"> (feather-style, currentColor).
+     Brand icons:  <symbol id="b-*"> (fill currentColor).
+     JS icon()/brandIcon() helpers bhi yahi symbols use karte hain. -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></g></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></g></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></g></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4.4 0 7-2.8 7-6.5 0-2.6-1.4-4.6-2.8-6.3-.4 1.2-1.2 2-2.2 2.4.3-2.7-.8-5.6-3-7.6-.3 1.9-1.1 3.3-2.4 4.3C7.2 9.6 5 11.6 5 15.5 5 19.2 7.6 22 12 22z"/></g></symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></g></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></g></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></g></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 11.5 11 13.5 15 9.5"/></g></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></g></symbol>
+    <symbol id="i-returns" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></g></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></g></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></g></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><polygon fill="currentColor" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></g></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></g></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></g></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></g></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></g></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></g></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></g></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></g></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></g></symbol> <symbol id="i-layers" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></g></symbol> <symbol id="i-shirt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0.99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0.99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></g></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></g></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.23.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></g></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></g></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></g></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></g></symbol>
+    <!-- Brand icons (fill) -->
+    <symbol id="b-facebook" viewBox="0 0 24 24"><path fill="currentColor" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></symbol>
+    <symbol id="b-instagram" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></g></symbol>
+    <symbol id="b-tiktok" viewBox="0 0 24 24"><path fill="currentColor" d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></symbol>
+    <symbol id="b-youtube" viewBox="0 0 24 24"><path fill="currentColor" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+    <symbol id="b-x" viewBox="0 0 24 24"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></symbol>
+    <symbol id="b-whatsapp" viewBox="0 0 24 24"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></symbol>
+  </defs>
+</svg>
+
+<!-- Multi-tenant notice: store suspended / na milne par sirf ye nazar aata hai
+     (body.store-closed baaki saara page chhupa deta hai). -->
+<div class="store-notice" id="storeNotice" aria-live="polite" hidden>
+  <div class="store-notice-card">
+    <div class="store-notice-icon"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg></div>
+    <h1 id="noticeTitle">Store</h1>
+    <p id="noticeText"></p>
+  </div>
+</div>
+
+<div class="marquee" aria-label="Store announcements"><div class="marquee-track" id="announceTrack"></div></div>
+
+<header class="site-header" id="siteHeader">
+  <div class="header-pill">
+    <button class="icon-btn" id="menuToggle" type="button" aria-label="Open menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <button class="icon-btn" id="searchToggle" type="button" aria-label="Search products"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
+    <a class="logo" href="#" id="logoHome" aria-label="Store home"><img id="logoImg" class="logo-img" alt="" width="480" height="160" fetchpriority="high" decoding="async" hidden><span class="logo-bag"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg></span><span id="logoName" hidden>ShopNest</span></a>
+    <div class="header-actions">
+      <button class="icon-btn cart-icon" id="cartBtn" type="button" aria-label="Open cart"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span class="cart-count" id="cartCount">0</span></button>
+    </div>
+  </div>
+  <div class="search-bar" id="searchBar" hidden>
+    <input id="searchInput" type="search" placeholder="Search products" autocomplete="off">
+    <button id="searchBtn" type="button">Search</button>
+  </div>
+  <nav class="catnav" id="catNav" aria-label="Product categories"></nav>
+</header>
+
+<div id="homeView">
+  <section class="hero-slider" id="heroSection" data-section="hero" aria-label="Featured offers">
+    <div class="hero-track" id="heroTrack"></div>
+    <script>/* CLS/LCP fix 2026-12-16: server hero data (__SN_HERO__) se banner slides
+       parse ke waqt hi laga dein — script.js baad mein waisa hi render karke badal
+       deta hai, jagah reserve hai is liye kuch hilta nahi aur LCP image jaldi shuru hoti hai.
+       Playful Pop ka apna hero hai, wahan ye nahi chalta. */
+    (function(){try{
+      if(document.body.classList.contains("theme-playful"))return;
+      var slides=window.__SN_HERO__; if(!Array.isArray(slides))return;
+      var vis=slides.filter(function(s){return s&&s.visible!==false&&(s.image||s.mobile_image||s.image_mobile);});
+      if(!vis.length)return;
+      var track=document.getElementById("heroTrack"); if(!track||track.children.length)return;
+      vis.forEach(function(s,i){
+        var art=document.createElement("article"); art.className="hero-slide is-image-only";
+        var pic=document.createElement("picture");
+        var mob=s.mobile_image||s.image_mobile;
+        if(mob&&mob!==s.image){var src=document.createElement("source");src.media="(max-width:760px)";src.srcset=mob;pic.appendChild(src);}
+        var img=document.createElement("img"); img.className="hero-banner-img";
+        img.src=s.image||mob; img.alt=s.title||""; img.width=1920; img.height=640; img.decoding="async";
+        if(i===0){img.fetchPriority="high";}else{img.loading="lazy";}
+        pic.appendChild(img); art.appendChild(pic); track.appendChild(art);
+      });
+    }catch(e){}})();</script>
+    <div class="hero-dots" id="heroDots"></div>
+  </section>
+
+  <section class="trust-strip" id="trustSection" data-section="trust" aria-label="Store benefits">
+    <div class="trust-grid">
+      <div><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg><strong>CASH ON DELIVERY</strong><span>Pay when it arrives</span></div>
+      <div><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><strong>FAST DELIVERY</strong><span>3–5 days, all Pakistan</span></div>
+      <div><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><strong>QUALITY CHECKED</strong><span>Tested before dispatch</span></div>
+      <div><svg class="ic" aria-hidden="true"><use href="#i-returns"/></svg><strong>EASY EXCHANGE</strong><span>On damaged items</span></div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="categoriesSection" data-section="categories">
+    <p class="eyebrow">Apni Pasand Chunein</p>
+    <h2 class="section-title">SHOP BY CATEGORY</h2>
+    <div class="cat-track" id="catTiles"></div>
+  </section>
+
+<!-- V3.10 Luxury-only sections: Festive Edit tiles, Collection Tabs, Editorial Banner -->
+  <section class="section wrap" id="festiveSection" data-section="festive" hidden>
+    <p class="eyebrow">THE FESTIVE EDIT</p>
+    <h2 class="section-title">Festive Couture Edit</h2>
+       <p class="section-sub">Celebrate every moment in timeless luxury and handcrafted festive wear.</p>
+    <div class="festive-grid" id="festiveGrid"></div>
+  </section>
+
+<!-- V3.11 Luxury: Unstitched + Ready To Wear (Asim Jofa jaisi do tabbed sections) -->
+     <section class="section wrap" id="unstitchedSection" data-section="unstitched_tabs" hidden>
+    <p class="eyebrow">SHOP BY COLLECTION</p>
+    <h2 class="section-title">Unstitched</h2>
+    <div class="lux-tabs" id="unstitchedTabs"></div>
+    <div class="grid" id="unstitchedGrid"></div>
+  </section>
+
+     <section class="section wrap" id="rtwSection" data-section="readytowear_tabs" hidden>
+          <p class="eyebrow">SHOP BY COLLECTION</p>
+          <h2 class="section-title">Ready To Wear</h2>
+          <div class="lux-tabs" id="rtwTabs"></div>
+          <div class="grid" id="rtwGrid"></div>
+   </section>
+
+  <section class="section" id="editorialSection" data-section="editorial" hidden>
+    <div class="editorial-banner" id="editorialBanner"></div>
+  </section>
+
+  <section class="section section-alt" id="bestSection" data-section="best_sellers">
+    <div class="wrap">
+      <p class="eyebrow">SAB SE ZYADA ORDER HONE WALE PRODUCTS</p>
+      <h2 class="section-title">BEST SELLERS</h2>
+      <div class="grid" id="bestGrid"></div>
+      <div class="center-action"><button class="btn outline wide" id="viewAllBtn" type="button">VIEW ALL PRODUCTS</button></div>
+    </div>
+  </section>
+
+    <section class="section" id="featuredSection" data-section="featured">     <div class="wrap">       <p class="eyebrow">FEATURED PICK</p>       <h2 class="section-title">Aaj Ki Khaas Pick</h2>       <div id="featuredBand"></div>     </div>   </section>    <section class="section" id="reelsSection" data-section="reels">     <div class="wrap">       <p class="eyebrow">SEE IT IN ACTION</p>       <h2 class="section-title">Reels &amp; Videos</h2>       <div id="reelsFollow"></div>       <div id="reelsRow"></div><div id="reelsVisit"></div>     </div>   </section>    <section class="section wrap" id="blogSection" data-section="blog">     <p class="eyebrow">BUYING GUIDES</p>     <h2 class="section-title">Blog &amp; Guides</h2>     <div id="blogGrid"></div>   </section>    <main class="section wrap" id="shop" data-section="all_products">
+    <div class="shop-heading">
+      <div><p class="eyebrow">Complete Collection</p><h2 class="section-title left" id="shopTitle">ALL PRODUCTS</h2></div>
+      <p class="results" id="resultsText">Loading products…</p>
+    </div>
+    <div class="toolbar">
+      <button class="btn outline" id="luxFilterBtn" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg> FILTERS <span class="lux-filter-count" id="luxFilterCount" hidden>0</span></button>
+      <span class="filter-note" id="filterNote">Saari categories aur prices</span>
+      <label class="sort">Sort:
+        <select id="sortSelect">
+          <option value="newest">Newest</option>
+          <option value="popular">Most Popular</option>
+          <option value="price-low">Price: Low to High</option>
+          <option value="price-high">Price: High to Low</option>
+          <option value="rating">Top Rated</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="center-action"><button class="btn outline wide" id="loadMoreBtn" type="button" hidden>LOAD MORE</button></div>
+    <p class="empty" id="emptyMsg" hidden>No products found. Search, category ya budget filter change karke dobara dekhein.</p>
+    <p class="empty error" id="loadError" hidden><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg> Products load nahi ho sakay. Internet check karke page refresh karein.</p>
+  </main>
+  <!-- V3.10 Luxury Filters sheet -->
+  <div class="lux-sheet-backdrop" id="luxSheetBackdrop" hidden></div>
+  <div class="lux-sheet" id="luxSheet" hidden role="dialog" aria-label="Filters">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="lux-sheet-head"><h3>FILTERS</h3><button class="icon-btn" id="luxSheetClose" type="button" aria-label="Band karein">✕</button></div>
+    <div class="lux-sheet-block"><span class="opt-label">Discounts</span><label class="checkline"><input type="checkbox" id="luxFOnSale"> Discount wale products (sale)</label></div>
+    <div class="lux-sheet-block"><span class="opt-label">Category</span><div class="size-pills" id="luxFCatPills"></div></div>
+    <div class="lux-sheet-row"><label>Min price (Rs)<input type="number" id="luxFMin" min="0" placeholder="0"></label><label>Max price (Rs)<input type="number" id="luxFMax" min="0" placeholder="Koi limit nahi"></label></div>
+    <div class="lux-sheet-block"><span class="opt-label">Pcs</span><div class="size-pills" id="luxFPcsPills"></div></div>
+    <div class="lux-sheet-block"><span class="opt-label">Size</span><div class="size-pills" id="luxFSizePills"></div></div>
+    <div class="lux-sheet-block"><span class="opt-label">Availability</span><label class="checkline"><input type="checkbox" id="luxFInStock"> Sirf In Stock</label></div>
+    <div class="lux-sheet-block"><span class="opt-label">Fabric</span><div class="size-pills" id="luxFFabricPills"></div></div>
+    <div class="lux-sheet-actions"><button class="btn ghost" id="luxFClear" type="button">CLEAR ALL</button><button class="btn primary" id="luxFApply" type="button">APPLY FILTERS</button></div>
+  </div>
+     <!-- V3.11 Luxury Collections popup (Menu) -->
+     <div class="lux-sheet-backdrop" id="luxMenuBackdrop" hidden></div>
+     <div class="lux-sheet" id="luxMenuSheet" hidden role="dialog" aria-label="Collections">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="lux-sheet-head"><h3>Collections</h3><button class="icon-btn" id="luxMenuClose" type="button" aria-label="Band karein">✕</button></div>
+          <div class="festive-grid" id="luxMenuGrid"></div> <div id="luxMenuPages"></div>
+     </div>
+          <!-- V3.11 Luxury PKR chip -->
+          <button type="button" id="luxPkrChip" hidden><img src="https://flagcdn.com/w40/pk.png" alt="Pakistan flag" class="pkr-flag"> PKR ⌄</button>
+
+  <section class="section wrap" id="promoSection" data-section="promos"><div class="promo-grid" id="promoGrid"></div></section>
+
+  <section class="section section-alt" id="hotSection" data-section="hot">
+    <div class="wrap">
+      <div class="section-head-row">
+        <div><p class="eyebrow">Trending Now</p><h2 class="section-title left">Trending Products</h2></div>
+        <div class="carousel-arrows"><button class="arrow-btn" id="hotPrev" type="button" aria-label="Previous hot products">‹</button><button class="arrow-btn" id="hotNext" type="button" aria-label="Next hot products">›</button></div>
+      </div>
+      <div class="trend-toolbar" id="trendToolbar" hidden> <div class="trend-drop"><button class="trend-btn" id="trendCatBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="trend-btn-label">All Collections</span><svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button><div class="trend-menu" id="trendCatMenu" hidden></div></div> <button class="icon-btn" id="trendPause" type="button" aria-label="Auto-slide rokain/chalayein">⏸</button> <div class="trend-drop"><button class="trend-btn" id="trendSortBtn" type="button" aria-haspopup="true" aria-expanded="false"><span class="trend-btn-label">Sort: Newest</span><svg class="ic trend-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button><div class="trend-menu" id="trendSortMenu" hidden><button type="button" data-trendsort="newest">Newest</button><button type="button" data-trendsort="price-low">Price: Low to High</button><button type="button" data-trendsort="price-high">Price: High to Low</button><button type="button" data-trendsort="popular">Most Popular</button></div></div> <button class="btn outline" id="trendFilterBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg> Filter</button> </div> <div class="h-track" id="hotTrack"></div>
+     </div>
+  </section>
+
+  <section class="section wrap" id="newSection" data-section="new_arrivals">
+    <p class="eyebrow">JUST LAUNCHED</p>
+    <h2 class="section-title">New Arrivals</h2>
+    <div class="grid" id="newGrid"></div>
+    <div class="center-action"><button class="btn outline wide" id="viewNewBtn" type="button">VIEW ALL NEW ARRIVALS</button></div>
+  </section>
+
+  <section class="section deals-section" id="dealsSection" data-section="deals">
+    <div class="wrap">
+      <p class="eyebrow light">LIMITED TIME</p>
+      <h2 class="section-title light">MEGA DEALS — HAR GHAR KI ZAROORAT</h2>
+      <div class="grid" id="dealGrid"></div>
+      <div class="center-action"><button class="btn white wide" id="shopDealsBtn" type="button">SHOP DEALS</button></div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="budgetSection" data-section="budget">
+    <p class="eyebrow">Har Budget Ke Liye</p>
+    <h2 class="section-title">SHOP BY BUDGET</h2>
+    <div class="budget-grid">
+      <button class="budget-tile" type="button" data-budget="1499"><span>UNDER</span><strong>Rs.1,499</strong><small>Choti price, smart choice</small></button>
+      <button class="budget-tile" type="button" data-budget="1999"><span>UNDER</span><strong>Rs.1,999</strong><small>Roz-marra ki essentials</small></button>
+      <button class="budget-tile" type="button" data-budget="2999"><span>UNDER</span><strong>Rs.2,999</strong><small>Value picks, zyada faida</small></button>
+      <button class="budget-tile top-pick" type="button" data-budget="top"><span><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg> TOP PICKS</span><strong>HIGHEST RATED</strong><small>Customers ki pehli pasand</small></button>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="aboutSection" data-section="about">
+    <div class="wrap about-grid">
+      <div><p class="eyebrow">ABOUT</p><h2 class="section-title left" id="aboutHeading">PAKISTAN KA SMART STORE</h2><p class="about-text" id="aboutText"></p></div>
+      <div class="about-checks"><div><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg> <strong>Quality Checked</strong><span>Har product dispatch se pehle test hota hai.</span></div><div><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg> <strong>Cash on Delivery</strong><span>Payment product milne ke baad.</span></div><div><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg> <strong>Fast Dispatch</strong><span>Poore Pakistan mein jaldi delivery.</span></div></div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="howSection" data-section="how_to_order">
+    <p class="eyebrow">Asaan Tareeqa</p>
+    <h2 class="section-title">HOW TO ORDER</h2>
+    <div class="steps-grid">
+      <div><span>01</span><h3>PRODUCT CHUNEIN</h3><p>Apni pasand ka product select karein aur details achi tarah parhein.</p></div>
+      <div><span>02</span><h3>ORDER FORM BHAREIN</h3><p>Naam, mobile number, city aur mukammal address likhein.</p></div>
+      <div><span>03</span><h3>CONFIRMATION CALL</h3><p>Humari team call karke order aur address confirm karegi.</p></div>
+      <div><span>04</span><h3>DELIVERY PE PAYMENT</h3><p>Product milne par Cash on Delivery mein payment karein.</p></div>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="faqSection" data-section="faq">
+    <div class="wrap narrow"><p class="eyebrow">Aksar Sawalat</p><h2 class="section-title">FAQ</h2><div id="faqWrap"></div></div>
+  </section>
+
+  <section class="section wrap" id="reviewsSection" data-section="testimonials">
+    <div class="section-head-row"><div><p class="eyebrow">Customer Love</p><h2 class="section-title left">HAPPY CUSTOMERS</h2></div><div class="carousel-arrows"><button class="arrow-btn" id="revPrev" type="button" aria-label="Previous reviews">‹</button><button class="arrow-btn" id="revNext" type="button" aria-label="Next reviews">›</button></div></div>
+    <div class="review-track" id="reviewTrack"></div>
+  </section>
+</div>
+
+<section id="collectionPage" class="page wrap" hidden> <button class="back-btn" id="collBack" type="button">← Back to Shop</button> <img id="collImg" class="coll-img" hidden alt=""> <h1 class="section-title" id="collTitle">Collection</h1> <p class="section-sub" id="collSub"></p> <div class="coll-toolbar" id="collToolbar"> <select id="collSort" aria-label="Sort products"> <option value="newest">Newest</option> <option value="price-low">Price: Low to High</option> <option value="price-high">Price: High to Low</option> <option value="popular">Most Popular</option> </select> <button class="btn outline" id="collFilterBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg> Filter</button> </div> <div class="grid" id="collectionGrid"></div> </section> <section id="customPage" class="page wrap" hidden> <button class="back-btn" id="customPageBack" type="button">← Back to Shop</button> <h1 class="section-title" id="customPageTitle">Page</h1> <div class="custom-page-body" id="customPageBody"></div> </section> <section id="blogPage" class="page wrap" hidden> <button class="back-btn" id="blogBack" type="button">← Back to Shop</button> <h1 class="section-title">Blog &amp; Guides</h1> <div id="blogListGrid"></div> </section> <section id="blogPostPage" class="page wrap" hidden> <button class="back-btn" id="blogPostBack" type="button">← Blog</button> <nav class="blog-crumb" id="blogCrumb" aria-label="breadcrumb"></nav> <h1 class="section-title" id="blogPostTitle">Article</h1> <p class="blog-date" id="blogPostDate" hidden></p> <img id="blogPostImg" class="blog-post-img" hidden alt=""> <div class="blog-post-body" id="blogPostBody"></div> <div class="blog-author" id="blogAuthor" hidden></div> </section> <section id="policyPage" class="page wrap" hidden> <button class="back-btn" id="policyBack" type="button">← Back to Shop</button> <h1 class="section-title" id="policyPageTitle">Policy</h1> <div class="custom-page-body policy-page-body" id="policyPageBody"></div> </section> <!-- PRODUCT PAGE -->
+<style>
+body.funnel-open header,body.funnel-open footer,body.funnel-open #catNav,body.funnel-open .announce{display:none!important}
+#funnelPage{padding:0!important;max-width:none!important}
+.fn-strip{background:#FF6A00;color:#fff;text-align:center;font-size:12px;font-weight:800;padding:8px}
+.fn-wrap{max-width:520px;margin:auto;background:#fff}
+.fn-head{display:flex;align-items:center;padding:12px 16px}
+.fn-logo{font-family:Poppins,sans-serif;font-weight:800;font-size:20px;color:#0B1F3A}
+.fn-hero{padding:6px 18px 4px;text-align:center}
+.fn-hero h1{font-family:Poppins,sans-serif;font-size:26px;line-height:1.2;margin:6px 0;color:#0B1F3A}
+.fn-hero p{color:#5a6b82;font-size:15px}
+.fn-img{position:relative;margin:12px 14px 0;border-radius:18px;overflow:hidden;background:#f4f7fb}
+.fn-img img{width:100%;max-height:420px;object-fit:cover;display:block}
+.fn-off{position:absolute;top:12px;left:12px;background:#FF6A00;color:#fff;font-weight:800;font-size:13px;padding:5px 11px;border-radius:999px}
+.fn-body{padding:14px 18px 20px}
+.fn-price{text-align:center;margin-top:10px}
+.fn-now{font-family:Poppins,sans-serif;font-size:36px;font-weight:800;color:#0B1F3A}
+.fn-old{font-size:19px;color:#93a3b8;text-decoration:line-through;font-weight:600;margin-left:8px}
+.fn-save{display:inline-block;background:#e9f9ef;color:#0a7a3d;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;margin-left:8px;vertical-align:middle}
+.fn-free{margin-top:10px;background:#fff4ec;border:1px solid #ffd2b3;color:#8a3d00;border-radius:12px;padding:11px 13px;font-weight:700;font-size:14px;text-align:center;line-height:1.45}
+.fn-trust{display:flex;justify-content:space-between;gap:6px;margin:14px 0 4px;text-align:center}
+.fn-trust div{flex:1;background:#f4f7fb;border:1px solid #e3ebf5;border-radius:12px;padding:10px 4px;font-size:11.5px;font-weight:800;line-height:1.3;color:#0B1F3A}
+.fn-trust span{display:block;font-size:18px;margin-bottom:4px}
+.fn-buy{width:100%;background:#FF6A00;color:#fff;border:0;border-radius:14px;padding:16px;font-family:Poppins,sans-serif;font-size:18px;font-weight:800;box-shadow:0 8px 18px rgba(255,106,0,.35);margin-top:12px;cursor:pointer}
+.fn-wa{display:block;text-align:center;background:#25D366;color:#fff;text-decoration:none;border-radius:14px;padding:15px;font-family:Poppins,sans-serif;font-size:16px;font-weight:800;margin-top:10px}
+.fn-desc{font-size:14.5px;color:#42546c;line-height:1.6;margin:16px 0 0}
+.fn-note{font-size:12.5px;color:#71839b;text-align:center;margin:11px 0 0;line-height:1.5}
+.fn-sec{padding:18px;border-top:8px solid #f0f4f9}
+.fn-sec h3{font-family:Poppins,sans-serif;font-size:19px;margin:0 0 12px;color:#0B1F3A}
+.fn-benefit{display:flex;gap:11px;margin:12px 0;font-size:14.5px;line-height:1.5;color:#42546c}
+.fn-benefit i{flex:0 0 30px;height:30px;border-radius:50%;background:#fff0e4;color:#FF6A00;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center}
+.fn-step{display:flex;gap:12px;margin:14px 0}
+.fn-step b{flex:0 0 34px;height:34px;border-radius:50%;background:#0B1F3A;color:#fff;display:flex;align-items:center;justify-content:center;font-family:Poppins,sans-serif}
+.fn-step p{margin:2px 0;font-size:14.5px;line-height:1.5;color:#42546c}
+.fn-faq{border:1px solid #e3ebf5;border-radius:12px;padding:13px 14px;margin:10px 0}
+.fn-faq b{font-size:14.5px;color:#0B1F3A}.fn-faq p{margin:6px 0 0;font-size:14px;color:#5a6b82;line-height:1.55}
+.fn-offer{background:#0B1F3A;color:#fff;border-radius:18px;padding:20px 18px;text-align:center}
+.fn-offer .fn-now{color:#fff}.fn-offer .fn-old{color:#9fb2c9}
+.fn-offer p{color:#c9d6e8;font-size:14px;line-height:1.55}
+.fn-offer-t{font-family:Poppins,sans-serif;font-weight:700;font-size:17px}
+.fn-sticky{position:sticky;bottom:0;background:#fff;padding:10px 14px 14px;border-top:1px solid #e3ebf5;display:flex;gap:10px;align-items:center}
+.fn-sticky-p{font-family:Poppins,sans-serif;font-weight:800;font-size:18px;white-space:nowrap;color:#0B1F3A}
+.fn-sticky button{flex:1;background:#FF6A00;color:#fff;border:0;border-radius:12px;padding:14px;font-family:Poppins,sans-serif;font-size:16px;font-weight:800;cursor:pointer}
+</style>
+
+<style>
+/* [COMPACT-2026-12-20] */
+#productPage.wrap,#checkoutPage.wrap{padding-top:4px}
+.breadcrumbs{font-size:11.5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 14px 4px!important}
+.pdp-imgwrap{position:relative}
+.pdp-imgwrap img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+.pdp-arrow{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.45);backdrop-filter:blur(4px);font-size:20px;line-height:1;color:#0B1F3A;box-shadow:0 2px 10px rgba(0,0,0,.15);cursor:pointer;z-index:3}
+.pdp-arrow.prev{left:10px}.pdp-arrow.next{right:10px}
+.pdp-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;gap:6px;justify-content:center;z-index:3}
+.pdp-dots button{width:7px;height:7px;border-radius:999px;border:0;background:rgba(11,31,58,.35);padding:0;cursor:pointer}
+.pdp-dots button.on{width:22px;background:#0B1F3A}
+.pdp-media{position:relative}
+.pdp-info .pdp-rating{margin:2px 0}
+.pdp-free-del{color:#00A67E;font-weight:700;margin-left:8px}
+.pdp-stock-row{display:flex;gap:14px;align-items:center;margin:6px 0 2px;font-size:13px}
+.pdp-stock-row .stock-line{margin:0}
+.live-line{margin:4px 0}
+.pdp-btn-row{display:flex;gap:8px;margin-top:10px}
+.pdp-btn-row #pdpAdd{flex:3}
+.pdp-btn-row #pdpOrder{flex:7}
+#checkoutPage .page-title{margin:4px 0 8px}
+#checkoutPage .co-box{padding:14px}
+#checkoutPage label{margin:8px 0 4px;font-size:12.5px}
+#checkoutPage input,#checkoutPage textarea{padding:9px 11px}
+.coupon-box{margin:8px 0}
+.coupon-row{display:flex;gap:8px}
+.coupon-row input{flex:1;border-radius:999px!important;min-width:0}
+.coupon-row button{border-radius:999px}
+.co-row{padding:6px 0}
+.co-item img{width:52px;height:52px}
+@media(max-width:820px){
+ #productPage.wrap{padding-left:0;padding-right:0}
+ .pdp-info,.pdp-details,.pdp-reviews,.related,.recently-viewed{padding-left:14px;padding-right:14px}
+ .pdp-imgwrap img{border-radius:0}
+}
+#cartPopup{position:fixed;inset:0;z-index:200;background:rgba(11,31,58,.45)}
+#cartPopup .cp-sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:16px;box-shadow:0 -10px 30px rgba(0,0,0,.25);max-width:560px;margin:0 auto}
+#cartPopup .cp-handle{width:44px;height:5px;border-radius:999px;background:#d5dfe9;margin:0 auto 14px}
+#cartPopup .cp-head{display:flex;align-items:center;gap:10px}
+#cartPopup .cp-tick{width:34px;height:34px;border-radius:50%;background:#00A67E;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+#cartPopup .cp-row{display:flex;justify-content:space-between;font-size:13px;margin:12px 2px}
+#cartPopup .cp-total{display:flex;justify-content:space-between;font-weight:800;border-top:1px solid #e3e9f0;padding-top:10px}
+#cartPopup .cp-order{width:100%;background:#FF6A00;color:#fff;border:0;border-radius:12px;padding:14px;font-weight:800;margin-top:14px;cursor:pointer}
+#cartPopup .cp-cont{width:100%;background:#fff;color:#0B1F3A;border:1.5px solid #d5dfe9;border-radius:12px;padding:11px;font-weight:700;margin-top:8px;cursor:pointer}
+</style>
+
+<style>
+/* [COMPACT-FIX2] */
+.breadcrumbs{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:6px;white-space:nowrap!important;overflow:hidden}
+.breadcrumbs button{white-space:nowrap;flex:none}
+.breadcrumbs strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media(max-width:820px){
+ #productPage.wrap{padding-left:0!important;padding-right:0!important}
+ .pdp-grid{gap:0!important}
+ .pdp-media{margin:0!important}
+ .pdp-imgwrap{border-radius:0!important;margin:0!important}
+ .pdp-imgwrap img{width:100%!important;aspect-ratio:1/1!important;object-fit:cover!important;border-radius:0!important}
+ .pdp-info{padding-top:8px!important}
+ .pdp-info h1{margin:0 0 2px!important}
+}
+.pdp-btn-row .btn{border-radius:12px!important;white-space:nowrap}
+.pdp-btn-row #pdpAdd{font-size:12px!important;padding-left:4px!important;padding-right:4px!important}
+</style>
+
+<style>
+/* [COMPACT-FIX3] */
+@media(max-width:820px){
+ .pdp-imgwrap{height:auto!important;aspect-ratio:1/1!important}
+ .pdp-imgwrap img{height:100%!important;width:100%!important;aspect-ratio:auto!important;object-fit:cover!important}
+}
+#cartPopup .cp-tick{background:var(--primary,#0B1F3A)!important}
+#cartPopup .cp-order{background:var(--accent,#FF6A00)!important}
+#cartPopup .cp-sheet{position:relative}
+#cartPopup .cp-x{position:absolute;top:10px;right:12px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(11,31,58,.08);color:#0B1F3A;font-size:16px;cursor:pointer;display:grid;place-items:center}
+</style>
+
+<style>
+/* [COMPACT-FIX4] */
+#cartPopup{display:block}
+#cartPopup .cp-sheet{position:absolute!important;left:0;right:0;bottom:0!important;top:auto!important;animation:cpSlideUp .28s ease-out}
+@keyframes cpSlideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+</style>
+
+<style>
+/* [COMPACT-FIX5] placeholder chhota */
+#checkoutPage input::placeholder,#checkoutPage textarea::placeholder{font-size:12.5px}
+</style>
+
+<style>
+/* [COMPACT-FIX6] delivery FREE green */
+#coDelivery{color:#00A67E!important}
+</style>
+
+<style>
+/* [COMPACT-FIX7] star naam ke saath aik line */
+#checkoutForm label{display:block!important}
+#checkoutForm label input,#checkoutForm label textarea{display:block;width:100%;margin-top:4px}
+</style>
+
+<style>
+/* [COMPACT-FIX8] payment radio theek */
+#checkoutForm label.radio-row{display:flex!important;align-items:center;gap:10px}
+#checkoutForm label.radio-row input{width:auto!important;margin:0!important}
+</style>
+<section id="funnelPage" class="page" hidden></section>
+<section id="productPage" class="page wrap" hidden>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><button type="button" id="crumbHome">Home</button><span>›</span><button type="button" id="pdpCrumbCat">Category</button><span>›</span><strong id="pdpCrumbName">Product</strong></nav>
+  <div class="pdp-grid">
+        <div class="pdp-media"><div class="pdp-imgwrap"><span class="pdp-img-badge bs" id="pdpBadgeBest" hidden>BEST SELLER</span><span class="pdp-img-badge off" id="pdpBadgeOff" hidden></span><img id="pdpImg" alt=""><button type="button" class="pdp-arrow prev" id="pdpPrev" aria-label="Previous image">‹</button><button type="button" class="pdp-arrow next" id="pdpNext" aria-label="Next image">›</button><div class="pdp-dots" id="pdpDots" hidden></div></div></div>
+    <div class="pdp-info">
+      <h1 id="pdpTitle">Product</h1>
+      <p class="pdp-rating" id="pdpRating"></p>
+      <div class="pdp-price" id="pdpPrice"></div>
+      <div class="pdp-stock-row"><p class="pdp-stock" id="pdpStock"></p><p class="stock-line" id="pdpStockLine" hidden><span class="stock-warn">!</span> Hurry! Only <strong id="pdpStockLeft">0</strong> left</p></div>
+      <p class="live-line" id="pdpLiveLine"><span class="live-dot"></span><span class="live-badge">LIVE</span> <strong id="pdpSold">0</strong> sold in the last 8 hours <span class="live-viewing"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg> <strong id="pdpVisiting">0</strong> people viewing now</span></p>
+<div class="mega-sale-bar" id="pdpMegaBar" hidden><div class="mega-sale-left"><div class="mega-sale-top"><span class="mega-sale-live">LIVE</span><span class="mega-sale-label">MEGA SALE IS LIVE</span></div><div class="mega-sale-mid"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="mega-sale-timer" id="pdpMegaTimer">00:00:00</span><span class="mega-sale-hurry">• Hurry! Limited</span></div></div><span class="mega-sale-off" id="pdpMegaOff" hidden><strong id="pdpMegaOffPct">0% OFF</strong><small id="pdpMegaOffSave">Save Rs.0</small></span></div>
+      <p class="pdp-fee" id="pdpFee"></p>
+      <div class="qty-row"><span>Quantity</span><button class="qty-btn" id="pdpMinus" type="button">−</button><strong id="pdpQty">1</strong><button class="qty-btn" id="pdpPlus" type="button">+</button></div>
+      <div class="pdp-btn-row"><button class="btn outline big" id="pdpAdd" type="button">ADD TO CART</button><button class="btn primary big" id="pdpOrder" type="button"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> ORDER NOW</button></div>
+      <p class="pdp-disclaimer" id="pdpDisclaimer" hidden><strong>Disclaimer:</strong> Color of this outfit may slightly vary due to photographic lighting sources or your device settings.</p>
+      <p class="pdp-delivery-lines" id="pdpDeliveryLines" hidden>Local Delivery 5 - 7 working days<br>International Delivery 10 - 14 working days</p>
+      <div class="pdp-badges" id="pdpBadges" hidden><span class="pdp-badge"><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg> Cash on Delivery</span><span class="pdp-badge"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> Secure Payment</span><span class="pdp-badge"><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg> Fast Delivery</span><span class="pdp-badge"><svg class="ic" aria-hidden="true"><use href="#i-returns"/></svg> Easy Exchange</span><span class="pdp-badge"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg> Buyers Protection</span></div>
+      <div class="delivery-widget">
+        <p><strong id="pdpEtaText">Get it by —</strong><span>Delivery estimate</span></p>
+        <div class="delivery-track"><i class="done"></i><i class="done mid"></i><i></i></div>
+        <div class="delivery-dates"><span>Ordered<br><strong id="pdpD1">—</strong></span><span>Shipped<br><strong id="pdpD2">—</strong></span><span>Delivered<br><strong id="pdpD3">—</strong></span></div>
+      </div>
+      <div class="pdp-trust"><div><svg class="ic" aria-hidden="true"><use href="#i-cash"/></svg><strong>COD</strong><span>Cash on Delivery</span></div><div><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><strong>SECURE PAYMENT</strong><span>Safe & protected</span></div><div><svg class="ic" aria-hidden="true"><use href="#i-truck"/></svg><strong>FAST DELIVERY</strong><span>3–5 days</span></div><div><svg class="ic" aria-hidden="true"><use href="#i-returns"/></svg><strong>EASY EXCHANGE</strong><span>Damaged items</span></div></div>
+      <div class="share-row"><span class="share-label"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Share</span><a class="share-btn" id="shareWa" href="#" target="_blank" rel="noopener" aria-label="Share on WhatsApp"><svg class="ic" aria-hidden="true"><use href="#b-whatsapp"/></svg></a><a class="share-btn" id="shareFb" href="#" target="_blank" rel="noopener" aria-label="Share on Facebook"><svg class="ic" aria-hidden="true"><use href="#b-facebook"/></svg></a><button class="share-btn" id="shareCopy" type="button" aria-label="Copy product link"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+    </div>
+  </div>
+  <section class="pdp-details">
+    <h2 class="section-title left">PRODUCT DETAILS</h2>
+    <div class="pdp-details-body" id="pdpDesc"></div>
+    <div class="pdp-fields" id="pdpCustomFields" hidden></div>
+  </section>
+  <section class="pdp-reviews" id="pdpReviewsSection">
+    <h2 class="section-title left" id="pdpReviewsHead">CUSTOMER REVIEWS</h2>
+    <div id="pdpReviewsList"><p class="rv-empty">Reviews load ho rahe hain…</p></div>
+    <form id="pdpReviewForm" class="rv-form">
+      <h3>Review likhein</h3>
+      <div class="rv-star-pick" role="radiogroup" aria-label="Stars chunein">
+        <button type="button" data-rv-star="1" aria-label="1 star">★</button><button type="button" data-rv-star="2" aria-label="2 stars">★</button><button type="button" data-rv-star="3" aria-label="3 stars">★</button><button type="button" data-rv-star="4" aria-label="4 stars">★</button><button type="button" data-rv-star="5" aria-label="5 stars">★</button>
+      </div>
+      <label>Apna naam<input name="rvName" maxlength="60" placeholder="e.g. Ali Raza" autocomplete="name"></label>
+      <label>Review<textarea name="rvText" rows="3" maxlength="1000" placeholder="Product kaisa laga? Quality, delivery, sab likhein…"></textarea></label>
+      <label>Mobile number (optional)<input name="rvPhone" maxlength="15" placeholder="03XX-XXXXXXX" autocomplete="tel"></label>
+      <p class="rv-hint">Number sirf order verify karne ke liye hai (Verified Buyer badge), public kabhi nahi dikhega. Review approval ke baad dikhega.</p>
+      <button class="btn primary" id="rvSubmitBtn" type="submit">REVIEW BHEJEIN</button>
+      <p class="rv-msg" id="rvMsg"></p>
+    </form>
+  </section>
+  <div class="related"><h2 class="section-title left">YOU MIGHT ALSO LIKE</h2><div class="grid related-grid" id="relatedWrap"></div></div>
+  <!-- V3.10 Luxury PDP: Recently Viewed -->
+  <div class="recently-viewed" id="recentSection" hidden><h2 class="section-title left">RECENTLY VIEWED</h2><div class="grid related-grid" id="recentWrap"></div></div>
+</section>
+
+<!-- PDP sticky buy bar (mobile) — buy box se aagay scroll karne par nazar aata hai -->
+<div class="pdp-sticky" id="pdpSticky">
+  <div class="pdp-sticky-info"><strong id="pdpStickyPrice">Rs.0</strong><span id="pdpStickyName">Product</span></div>
+  <button class="btn outline" id="pdpStickyAdd" type="button">ADD TO CART</button>
+  <button class="btn primary" id="pdpStickyOrder" type="button">BUY NOW</button>
+</div>
+
+<!-- PDP image lightbox -->
+<div class="pdp-lightbox" id="pdpLightbox" hidden><img id="pdpLightboxImg" alt=""><button class="icon-btn lightbox-x" id="pdpLightboxClose" type="button" aria-label="Close image"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+
+<!-- CART PAGE -->
+<section id="cartPage" class="page wrap" hidden>
+  <button class="back-btn" id="backFromCart" type="button">← Shopping jaari rakhein</button>
+  <h1 class="page-title">SHOPPING CART</h1>
+  <div class="cart-layout">
+    <div><div id="cartRows"></div><p class="empty" id="cartEmptyMsg" hidden><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg> Your cart is empty. Kuch pasand karein aur shopping shuru karein!</p></div>
+    <aside class="summary-card">
+      <h2>ORDER SUMMARY</h2>
+      <div class="summary-row"><span>Subtotal</span><strong id="cpSubtotal">Rs.0</strong></div>
+      <div class="summary-row"><span>Delivery</span><strong id="cpDelivery">—</strong></div>
+      <div class="summary-row total"><span>Total</span><strong id="cpTotal">Rs.0</strong></div>
+      <button class="btn primary big" id="cpCheckoutBtn" type="button">CHECK OUT</button>
+      <p class="summary-note">Delivery charges product ke hisaab se checkout par final hongi.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- CHECKOUT PAGE -->
+<section id="checkoutPage" class="page wrap" hidden>
+  <h1 class="page-title">CHECKOUT</h1>
+  <div class="co-grid">
+    <form id="checkoutForm" class="co-box">
+      <h2><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg> Delivery Details</h2>
+      <label>Full Name <span style="color:#e11d48">*</span><input required name="name" placeholder="Enter your full name" autocomplete="name"></label>
+      <label>Mobile Number <span style="color:#e11d48">*</span><input required type="tel" inputmode="tel" name="phone" placeholder="03XX-XXXXXXX" pattern="[0-9+\- ]{10,15}" autocomplete="tel"></label>
+      <label>City <span style="color:#e11d48">*</span><input required name="city" placeholder="Enter your city" autocomplete="address-level2"></label>
+      <label>Complete Address <span style="color:#e11d48">*</span><textarea required name="address" rows="2" placeholder="House, street, area" autocomplete="street-address"></textarea></label>
+      <label>Nearest Famous Place<input name="landmark" placeholder="Famous place near your home or office"></label>
+      <div class="co-custom-fields" id="coCustomFields" hidden></div>
+      <fieldset class="payment-box"><legend>Payment Method</legend>
+        <label class="radio-row"><input type="radio" name="pay" value="cod" checked> <span><strong>Cash on Delivery</strong></span></label>
+      </fieldset>
+      <input class="hp-field" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="btn primary big" type="submit" id="placeOrderBtn"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg> PLACE ORDER</button>
+      <p class="form-error" id="checkoutError"></p>
+      <p class="center"><button class="btn outline" id="idemRetryBtn" type="button" hidden>Dobara try karein</button></p>
+      <p class="muted center"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg> Your details are used only for delivery.</p>
+    </form>
+    <aside class="co-box summary-panel">
+      <h2><svg class="ic" aria-hidden="true"><use href="#i-receipt"/></svg> Order Summary</h2>
+      <div id="coItems"></div>
+      <div class="coupon-box" id="couponBox" hidden>
+        <div class="coupon-row">
+          <input id="couponInput" type="text" placeholder="Coupon code" autocomplete="off">
+          <button class="btn outline small" id="couponApplyBtn" type="button">APPLY</button>
+        </div>
+        <p class="coupon-msg" id="couponMsg"></p>
+        <p class="coupon-applied" id="couponApplied" hidden><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg> <span id="couponAppliedText"></span> <button type="button" id="couponRemoveBtn" class="remove-link">Remove</button></p>
+      </div>
+      <div class="co-row" hidden><span>Subtotal</span><strong id="coSubtotal">Rs.0</strong></div>
+      <div class="co-row"><span>Delivery</span><strong id="coDelivery">—</strong></div>
+      <div class="co-row discount" id="coDiscountRow" hidden><span>Discount (<span id="coCouponCode"></span>)</span><strong id="coDiscount">−Rs.0</strong></div>
+      <div class="co-row total"><span>Total</span><strong id="coTotal">Rs.0</strong></div>
+    </aside>
+  </div>
+  <p class="page-intro">Please enter your details. We will call to confirm your order before dispatch.</p>
+</section>
+
+<!-- SUCCESS PAGE -->
+<section id="successPage" class="page wrap" hidden>
+  <div class="success-box">
+    <div class="success-icon"><svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg></div>
+    <h1 class="success-title">Order mil gaya!</h1>
+    <p class="order-id" id="successOrderId"></p>
+    <a class="btn big success-wa-btn" id="successWaBtn" href="#" target="_blank" rel="noopener" hidden>WHATSAPP PAR ORDER CONFIRM KAREIN</a>
+    <p id="successText">Shukriya! Aapka order save ho gaya hai.</p>
+    <p>Hum jald aapko call karke order confirm karein ge. Payment Cash on Delivery hai — pehle product, phir payment.</p>
+    <button class="btn primary big" id="continueBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg> SHOPPING JAARI RAKHEIN</button>
+  </div>
+</section>
+
+<div class="footer-wave" aria-hidden="true"><svg viewBox="0 0 1440 90" preserveAspectRatio="none"><path d="M0,48 C240,90 420,5 720,38 C1020,70 1200,18 1440,52 L1440,90 L0,90 Z"></path></svg></div>
+<footer class="footer">
+  <div class="footer-in">
+    <div><p class="footer-logo"><img id="footerLogoImg" class="footer-logo-img" alt="" width="480" height="160" loading="lazy" decoding="async" hidden><span class="logo-bag" id="footerBagIcon"><svg class="ic" aria-hidden="true"><use href="#i-bag"/></svg></span><span id="footerLogoName">ShopNest</span></p><p class="footer-about" id="footerAbout"></p><div class="footer-socials" id="footerSocials" hidden></div></div>
+    <div class="foot-acc"><h3><button type="button" class="foot-acc-btn" aria-expanded="false" aria-controls="footerCats">Categories<span class="foot-acc-chev" aria-hidden="true"></span></button></h3><div class="footer-links foot-acc-body" id="footerCats" hidden></div></div>
+    <div class="foot-acc"><h3 id="footerHelpTitle"><button type="button" class="foot-acc-btn" aria-expanded="false" aria-controls="footerHelpLinks"><span id="footerHelpLabel">Help &amp; Policies</span><span class="foot-acc-chev" aria-hidden="true"></span></button></h3><div class="footer-links foot-acc-body" id="footerHelpLinks" hidden>
+      <button type="button" data-policy="contact">Contact Us</button>
+      <button type="button" data-policy="shipping">Shipping Policy</button>
+      <button type="button" data-policy="refund">Refund Policy</button>
+      <button type="button" data-policy="privacy">Privacy Policy</button>
+      <button type="button" data-policy="terms">Terms of Service</button>
+    </div></div>
+    <div><h3>Let's Get In Touch</h3><div class="footer-contact" id="footerContact" hidden></div><p>New deals aur smart products ki updates sab se pehle paayein.</p><form class="subscribe" id="subForm"><input type="email" id="subEmail" placeholder="Your email address" required><button class="btn primary" type="submit">SUBSCRIBE</button></form><p class="sub-msg" id="subMsg"></p></div>
+  </div>
+  <p class="copy">© <span id="copyStoreName">ShopNest</span> — All Rights Reserved</p>
+</footer>
+
+<button class="cart-float" id="cartFloat" type="button" hidden></button>
+<div class="float-stack">
+  <a class="float-btn whatsapp" id="waFloat" href="#" target="_blank" rel="noopener" aria-label="WhatsApp" hidden><svg class="ic" aria-hidden="true"><use href="#b-whatsapp"/></svg></a>
+  <button class="float-btn back-top" id="backTop" type="button" aria-label="Back to top"><svg class="ic" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+</div>
+
+<div class="toast" id="toast" aria-live="polite"></div>
+
+<!-- V3.10 Luxury bottom nav (mobile) — R9 (§14): nav script tags se PEHLE hai, warna bindLuxuryUI (script parse par chalta hai, koi DOMContentLoaded nahi) ko nav milta hi nahi aur buttons kabhi bind nahi hote. Nav position:fixed hai, DOM jagah se layout nahi badalta. -->
+<nav id="luxBottomNav" aria-label="Store navigation" hidden>
+<button type="button" data-luxnav="menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg><span>Menu</span></button>
+<button type="button" data-luxnav="unstitched"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg><span>Unstitched</span></button>
+<button type="button" data-luxnav="stitched"><svg class="ic" aria-hidden="true"><use href="#i-shirt"/></svg><span>Stitched</span></button>
+  <button type="button" data-luxnav="new"><svg class="ic" aria-hidden="true"><use href="#i-flame"/></svg><span>New In</span></button>
+  <button type="button" data-luxnav="cart"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Cart</span><b class="lux-nav-badge" id="luxNavCartCount" hidden>0</b></button>
+  </nav>
+  <!-- M-3 / FE-P4: supabase-js PINNED 2.119.0 + SRI + crossorigin. CDN fail ho to
+       vendored local copy (js/supabase.min.js) — dono fail hon to #cdnError banner. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.min.js" integrity="sha384-gnyZit14c5lnGcarmA166QQjjJXpucw25ogZXuwH3HxxY904zHkBqmxVpelsPorb" crossorigin="anonymous"></script>
+  <script>if(!window.supabase){document.write('<script src="/demo-store-staging/js/supabase.min.js"><\/script>')}</script>
+  <script>if(!window.supabase){var _ce=document.getElementById("cdnError");if(_ce)_ce.hidden=false;}</script>
+<script src="/demo-store-staging/themes.js?v=clsfix1"></script>
+     <script src="/demo-store-staging/themes-v4.js?v=bf47blogfields"></script>
+
+<script src="/demo-store-staging/script.js?v=v14opt2"></script> </body>
+</html>
