@@ -4572,11 +4572,33 @@ function acTimeAgo(iso){
   if (hours < 24) return hours + " ghante pehle";
   return Math.round(hours / 24) + " din pehle";
 }
-function acItemsText(items){
+function acCartLandingSlug(c){
+  if (!c) return "";
+  if (c.landing_slug) return String(c.landing_slug);
+  var l = (Array.isArray(c.items) ? c.items : []).find(function(x){ return x && x.landing_slug; });
+  return l ? String(l.landing_slug) : "";
+}
+function acCartLanding(c){
+  var slug = acCartLandingSlug(c);
+  if (!slug || typeof landingPagesState !== "function") return null;
+  return landingPagesState().find(function(x){ return x && x.slug === slug; }) || null;
+}
+function acCartTotal(c){
+  var lp = acCartLanding(c);
+  if (!lp || !(Number(lp.price) > 0) || !Array.isArray(c.items)) return c.total;
+  return c.items.reduce(function(sum, l){
+    var isLanding = (l.landing_slug && l.landing_slug === lp.slug) || Number(l.id) === Number(lp.productId);
+    var unit = isLanding ? Number(lp.price) : (Number(l.price) || 0);
+    return sum + unit * (Number(l.qty) || 1);
+  }, 0);
+}
+function acItemsText(items, cart){
   if (!Array.isArray(items)) return "";
+  var lp = cart ? acCartLanding(cart) : null;
   return items.map(function(l){
     var variant = [l.size, l.color].filter(Boolean).join(" / ");
-    return (l.name || "Item") + (variant ? " (" + variant + ")" : "") + " x" + (l.qty || 1);
+    var name = (lp && Number(l.id) === Number(lp.productId) && lp.name) ? lp.name : (l.name || "Item");
+    return name + (variant ? " (" + variant + ")" : "") + " x" + (l.qty || 1);
   }).join(", ");
 }
 async function acUpdateBadge(){
@@ -4591,7 +4613,7 @@ async function acUpdateBadge(){
     badge.hidden = n < 1;
   } catch (e) {}
 }
-function acProductLinks(items, token){ /* [RECOVERY-TRACKING] token = kis cart se order aaya */
+function acProductLinks(items, token, cartSlug){ /* [RECOVERY-TRACKING] token = kis cart se order aaya */
   if (!Array.isArray(items) || !items.length) return "";
   /* Link admin wali jagah se banao: origin + base path (staging subpath
      /demo-store-staging/ bhi saath rahe, production root par "/") +
@@ -4606,7 +4628,18 @@ function acProductLinks(items, token){ /* [RECOVERY-TRACKING] token = kis cart s
     if (!slug) return "";
     /* Query-form link: base index har jagah serve hota hai (staging GH
        Pages subpath + production root). Slug-path staging par 404 tha. */
-    var q2 = l.landing_slug ? qs.concat(["landing=" + encodeURIComponent(l.landing_slug)]) : qs.concat(["product=" + encodeURIComponent(slug)]);
+    var landingSlug = l.landing_slug || cartSlug || "";
+    if (landingSlug){
+      var isStaging = /\.github\.io$/i.test(location.hostname) || base.length > 1;
+      if (!isStaging){
+        /* Production: saaf path link /<slug>?rc=token */
+        return location.origin + base + encodeURIComponent(landingSlug) + (token ? "?rc=" + encodeURIComponent(token) : "");
+      }
+      var ql = qs.concat(["landing=" + encodeURIComponent(landingSlug)]);
+      if (token) ql.push("rc=" + encodeURIComponent(token));
+      return location.origin + base + "?" + ql.join("&");
+    }
+    var q2 = qs.concat(["product=" + encodeURIComponent(slug)]);
     if (token) q2.push("rc=" + encodeURIComponent(token));
     return location.origin + base + "?" + q2.join("&");
   }).filter(Boolean);
@@ -4637,7 +4670,7 @@ function acOrderForm(c){
       var line = { id: l.id, qty: q };
       if (l.size) line.size = l.size;
       if (l.color) line.color = l.color;
-      if (l.landing_slug) line.landing_slug = l.landing_slug;
+      if (l.landing_slug || c.landing_slug) line.landing_slug = l.landing_slug || c.landing_slug;
       return line;
     });
     msg.textContent = "Order ban raha hai...";
@@ -4787,11 +4820,13 @@ async function loadAbandonedCarts(){
           + (c.recovered_order_id ? " (Order #" + c.recovered_order_id + ")" : "") + "</span>"
       : c.status === "dismissed" ? ' <span class="pill">Band ki hui</span>' : "";
     if (c.whatsapp_count > 0) statusNote += ' <span class="pill">WhatsApp bheja x' + c.whatsapp_count + "</span>";
+    var _acSlug = acCartLandingSlug(c);
+    if (_acSlug) statusNote += ' <span class="pill green">Landing Page: ' + esc(_acSlug) + "</span>";
     return '<div style="border:1px solid var(--border,#e5e7eb);border-radius:12px;padding:12px;margin-bottom:10px">'
       + "<strong>" + esc(c.name || "Naam nahi likha") + "</strong>" + statusNote
       + ' <small style="color:var(--muted)">' + esc(acTimeAgo(c.updated_at)) + (c.city ? " • " + esc(c.city) : "") + "</small><br>"
-      + '<span style="font-size:14px">' + esc(acItemsText(c.items)) + "</span><br>"
-      + "<strong>" + esc(fmt(c.total)) + '</strong> <span style="color:var(--muted);font-size:13px">(delivery alag)</span> '
+      + '<span style="font-size:14px">' + esc(acItemsText(c.items, c)) + "</span><br>"
+      + "<strong>" + esc(fmt(acCartTotal(c))) + '</strong> <span style="color:var(--muted);font-size:13px">(delivery alag)</span> '
       + '<span style="font-size:14px">' + esc(c.phone) + "</span><br>"
       + '<button class="btn small" data-ac-wa="' + c.id + '" type="button">💬 WhatsApp karein</button> '
       + (c.status === "open" ? '<button class="btn small" data-ac-order="' + c.id + '" type="button">🧾 Order Banaein</button> ' : "")
@@ -4806,11 +4841,11 @@ async function loadAbandonedCarts(){
       if (!c) return;
       var nl = String.fromCharCode(10);
       var msg = ["Assalam o Alaikum " + (c.name || "") + "!",
-        "Aap ka order adhoora reh gaya tha: " + acItemsText(c.items) + ".",
-        "Total (COD): " + fmt(c.total) + " (delivery Free).",
+        "Aap ka order adhoora reh gaya tha: " + acItemsText(c.items, c) + ".",
+        "Total (COD): " + fmt(acCartTotal(c)) + " (delivery Free).",
         "",
         "Order mukammal karne ke liye apna naam, mobile number, sheher aur mukammal pata yahan bhej dein. Ya is page par ja kar order proper place kar dein:",
-        acProductLinks(c.items, c.recovery_token),
+        acProductLinks(c.items, c.recovery_token, acCartLandingSlug(c)),
         "",
         "Cash on Delivery hai, paisay parcel milne par dene hain. Shukriya!"].filter(function(x){ return x !== null && x !== undefined && x !== ""; }).join(nl);
       window.open("https://wa.me/" + c.phone + "?text=" + encodeURIComponent(msg), "_blank");

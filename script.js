@@ -3023,7 +3023,7 @@ function acSaveAbandoned(){
       var line = { id: parsed.id, qty: Number(en[1]) || 1 };
       if (parsed.size) line.size = parsed.size;
       if (parsed.color) line.color = parsed.color;
-      if (checkoutState.landingSlug){ line.landing_slug = checkoutState.landingSlug; var _lp = findP(parsed.id); if (_lp){ line.name = _lp.name; line.price = _lp.price; } }
+      if (checkoutState.landingSlug){ line.landing_slug = checkoutState.landingSlug; var _lp = (typeof findLanding === "function") ? findLanding(checkoutState.landingSlug) : null; if (_lp && Number(_lp.productId) === Number(parsed.id)){ line.name = _lp.name; line.price = Number(_lp.price) || 0; } } /* [LANDING-RECOVERY-FIX] landing snapshot ki qeemat/title, store product ki nahi (findP ghalat tha) */
       return line;
     }).filter(function(l){ return l.id > 0; });
     if (!items.length) return;
@@ -3034,7 +3034,11 @@ function acSaveAbandoned(){
     _acLastSig = sig;
     acRpc("save_abandoned_cart", { p_store_id: STORE_ID, p_phone: phone, p_name: name, p_city: city, p_items: items });
     setTimeout(function(){ snAttachSource("attach_cart_source", { p_store_id: STORE_ID, p_phone: phone }); }, 1500); /* [ORDER-SOURCE] */
-    if (checkoutState.landingSlug) setTimeout(function(){ acRpc("attach_landing_cart_source", { p_store_id: STORE_ID, p_phone: phone, p_landing_slug: checkoutState.landingSlug }); }, 1800);
+    /* [LANDING-RECOVERY-FIX] attach_landing_cart_source timer hataya: woh
+       race tha (page band/navigation par timer mar jata tha). Ab
+       save_abandoned_cart khud items ke landing_slug ko server par verify
+       karke abandoned_carts.landing_slug + landing qeemat atomic save
+       karta hai (migration-staging-recoveryfix.sql). */
   } catch (e) {}
 }
 function acScheduleSave(){
