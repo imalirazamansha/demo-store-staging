@@ -1146,6 +1146,13 @@ function startHero(){
 
 /* ---------- Load products + categories ---------- */
 let categoriesReady = null;
+/* [DIRECT-LOAD-FIX] (2027-01-01): route-nonhome class homeView ko chhupa deti
+   hai; direct route ka target na mile ya open throw kare to pehle blank main
+   reh jata tha. Ab saboot console mein aur customer homepage par — blank kabhi nahi. */
+function snRouteFallback(reason){
+  try { console.error("[direct-load] route fallback:", reason, location.pathname, "products", PRODUCTS.length, "categories", CATEGORIES.length); } catch (e) {}
+  showHome();
+}
 async function loadCategories(){
   /* Module 4: fail-closed — store ID ke baghair categories query na karein. */
   if (!STORE_ID) return;
@@ -1191,11 +1198,11 @@ PRODUCTS = cachedProducts;
    /* [PDP-SLUG] (2026-12-09): refresh / shared link - slug path /<slug> ya purana #product/<id> ho to wahi product kholo; history stack bhi set karo taa ke back homepage par jaye. PDP pehle se khula ho to dobara na kholo. */
    /* [OPTION2] Refresh par wohi page: history.state cart/checkout ho to wohi kholo.
       Checkout entries state se, warna cart se. Fresh direct load par state nahi hota. */
-   try { var _hs = history.state; if (typeof landingContextFromUrl === "function") landingContextFromUrl(_hs && _hs.landingSlug); if (_hs && _hs.view === "checkout"){ var _en = (_hs.entries && _hs.entries.length) ? _hs.entries : cartEntries(); _en = _en.filter(function(en){ return isResolvableKey(en[0]); }); if (_en.length){ checkoutState = { source: _hs.source || "cart", entries: _en, landingSlug: _hs.landingSlug || (LANDING_PAGE && LANDING_PAGE.slug) || null }; showCheckoutPage(false); return; } } if (_hs && _hs.view === "cart"){ renderCart(); showPage("cartPage"); return; } } catch(e){}
-   if (typeof landingRoute === "function" && landingRoute()) return; if (typeof funnelRoute === "function" && funnelRoute()) return;
-   (function(){ var pp = document.getElementById("productPage"); if (pp && !pp.hidden) return; var hid = pdpHashId(); if (hid !== null){ var hp = null; try { hp = findP(hid); } catch (e) {} if (hp){ pdpSetupLoadStack(hp.id); openProduct(hp.id, false); return; } } var slug = pdpQuerySlug() || pdpSlugPath(); if (slug === null) return; var sp = null; try { sp = findBySlug(slug); } catch (e) {} if (!sp) return; pdpSetupLoadStack(sp.id); openProduct(sp.id, false); })();
+   try { var _hs = history.state; if (typeof landingContextFromUrl === "function") landingContextFromUrl(_hs && _hs.landingSlug); if (_hs && _hs.view === "checkout"){ var _en = (_hs.entries && _hs.entries.length) ? _hs.entries : cartEntries(); _en = _en.filter(function(en){ return isResolvableKey(en[0]); }); if (_en.length){ checkoutState = { source: _hs.source || "cart", entries: _en, landingSlug: _hs.landingSlug || (LANDING_PAGE && LANDING_PAGE.slug) || null }; showCheckoutPage(false); return; } renderCart(); showPage("cartPage"); return; } if (_hs && _hs.view === "cart"){ renderCart(); showPage("cartPage"); return; } } catch(e){}
+   try { if (typeof landingRoute === "function" && landingRoute()) return; if (typeof funnelRoute === "function" && funnelRoute()) return; } catch (e) { snRouteFallback(e); return; }
+   (function(){ try { var pp = document.getElementById("productPage"); if (pp && !pp.hidden) return; var hid = pdpHashId(); if (hid !== null){ var hp = null; try { hp = findP(hid); } catch (e) {} if (hp){ pdpSetupLoadStack(hp.id); openProduct(hp.id, false); return; } } var slug = pdpQuerySlug() || pdpSlugPath(); if (slug === null) return; var sp = null; try { sp = findBySlug(slug); } catch (e) {} if (!sp){ snRouteFallback("product slug not found: " + slug); return; } pdpSetupLoadStack(sp.id); openProduct(sp.id, false); } catch (e) { snRouteFallback(e); } })();
    /* [CATEGORY-PAGES-STEP7] Direct load / refresh category URL par (products + categories load ke baad, sirf aik dafa) — koi aur page pehle se khula ho to na chheerein; unknown category slug homepage par saaf URL ke saath. */
-   (function(){ if (__categoryPageOpened) return; __categoryPageOpened = true; var cs = categorySlugPath(); if (cs === null) return; var anyOpen = ["productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage"].some(function(id){ var el = document.getElementById(id); return el && !el.hidden; }); if (anyOpen) return; var cat = findCategoryBySlug(cs); if (!cat){ cleanCategoryUrl(); return; } categorySetupLoadStack(cat, cat); openCategoryPage(cat, cat, false); })();
+   (function(){ try { if (__categoryPageOpened) return; __categoryPageOpened = true; var cs = categorySlugPath(); if (cs === null) return; var anyOpen = ["productPage", "collectionPage", "customPage", "policyPage", "blogPage", "blogPostPage"].some(function(id){ var el = document.getElementById(id); return el && !el.hidden; }); if (anyOpen) return; var cat = findCategoryBySlug(cs); if (!cat){ snRouteFallback("category slug not found: " + cs); return; } categorySetupLoadStack(cat, cat); openCategoryPage(cat, cat, false); } catch (e) { snRouteFallback(e); } })();
 }
 function renderCats(){
   renderNav();
@@ -3706,7 +3713,7 @@ async function boot(){
   /* SPEED FIX (2026-12-25): loader boot par hi hat chuka hota hai; ye calls
      sirf safety hain (idempotent). */
      loadSettings().then(hideStoreLoader, hideStoreLoader);
-     loadProducts().catch(function(){});
+     loadProducts().catch(function(e){ try { var __anyOpen = ["productPage","collectionPage","customPage","policyPage","blogPage","blogPostPage","cartPage","checkoutPage","successPage","funnelPage"].some(function(id){ var el = document.getElementById(id); return el && !el.hidden; }); if (!__anyOpen && document.body.classList.contains("route-nonhome")) snRouteFallback(e); } catch (e2) {} });
      setTimeout(hideStoreLoader, 5000);
 }
 
