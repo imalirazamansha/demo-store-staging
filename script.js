@@ -1422,6 +1422,7 @@ function currentList(){
 let gridShown = 50;
 function renderGrid(){
   const _allList = currentList(); const _cap = secTotal("all_products", 0);
+  const _max = _cap ? Math.min(_cap, _allList.length) : _allList.length; /* [DIRECT-LOAD-FIX2] Step1 line _max use karti thi lekin staging renderGrid mein _max define hi nahi tha (production mein tha) — ReferenceError loadProducts ko route khulne se pehle gira deta tha, direct category/product blank. */
   const _limit = _cap ? _cap : gridShown;
   const list = _allList.slice(0, _limit);
   /* F-6: zero products | khaali shop ki bajaye dostana message. */
