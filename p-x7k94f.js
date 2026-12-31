@@ -5219,7 +5219,8 @@ function renderLandingPagesAdmin(){
     <p class="hint">Neeche purane page hain. Pehle har page naye system mein banega, phir purana record hat jayega. Link slug waisa hi rahega.</p>
     ${funnels.map(function(f, i){
       var prod = (PRODUCTS_CACHE || []).find(function(p){ return Number(p.id) === Number(f.productId); });
-      return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span><strong>${esc(f.slug || "")}</strong> — ${esc(prod ? prod.name : ("Product #" + (f.productId || "?")))}</span><button class="btn small" type="button" data-migrate-funnel="${i}">Naye system mein banao, purana hatao</button></div>`;
+      var pickHtml = prod ? "" : `<label style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">Product chunein <select data-migrate-product="${i}">${(PRODUCTS_CACHE || []).map(function(p){ return `<option value="${p.id}">${esc(p.name || "")} — ${esc(fmt(p.price))}</option>`; }).join("")}</select></label><span class="hint">Purane page ka product link nahi mila, is liye product khud chunein.</span>`;
+      return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px"><span><strong>${esc(f.slug || "")}</strong> — ${esc(prod ? prod.name : ("Product #" + (f.productId || "?")))}</span>${pickHtml}<button class="btn small" type="button" data-migrate-funnel="${i}">Naye system mein banao, purana hatao</button></div>`;
     }).join("")}
   </div>` : "";
   if (!rows.length){
@@ -5280,7 +5281,11 @@ function renderLandingPagesAdmin(){
       var f = funnelsNow[idx];
       if (!f) return;
       var prod = (PRODUCTS_CACHE || []).find(function(p){ return Number(p.id) === Number(f.productId); });
-      if (!prod){ showToast("Purane page ka product nahi mila, migration ruk gayi.", "err"); return; }
+      if (!prod){
+        var sel = wrap.querySelector('[data-migrate-product="' + idx + '"]');
+        if (sel) prod = (PRODUCTS_CACHE || []).find(function(p){ return Number(p.id) === Number(sel.value); });
+      }
+      if (!prod){ showToast("Pehle product chunein, phir migration chalegi.", "err"); return; }
       b.disabled = true; b.textContent = "Ban raha hai…";
       try {
         var next = landingPagesState().filter(function(x){ return Number(x.productId) !== Number(prod.id); });
